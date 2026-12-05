@@ -1,19 +1,20 @@
-const STORAGE_KEY = "najmat_dimashq_montazah_pos_v1";
+const STORAGE_KEY = "najmat_dimashq_montazah_pos_v2";
 const BACKUP_EMAIL = "bakur.hsh@gmail.com";
+const SYNC_CHANNEL_NAME = "najmat_dimashq_pos_sync_v1";
 
 const DEFAULT_CATEGORIES = [
-  "المقبلات",
-  "السندويشات",
-  "الوجبات الخفيفة",
-  "المشاوي",
-  "المشروبات",
-  "وجبات السبت",
-  "وجبات الأحد",
-  "وجبات الاثنين",
-  "وجبات الثلاثاء",
-  "وجبات الأربعاء",
-  "وجبات الخميس",
-  "وجبات الجمعة"
+  { ar: "المقبلات", en: "Appetizers" },
+  { ar: "السندويشات", en: "Sandwiches" },
+  { ar: "الوجبات الخفيفة", en: "Snacks" },
+  { ar: "المشاوي", en: "Grills" },
+  { ar: "المشروبات", en: "Beverages" },
+  { ar: "وجبات السبت", en: "Saturday Meals" },
+  { ar: "وجبات الأحد", en: "Sunday Meals" },
+  { ar: "وجبات الاثنين", en: "Monday Meals" },
+  { ar: "وجبات الثلاثاء", en: "Tuesday Meals" },
+  { ar: "وجبات الأربعاء", en: "Wednesday Meals" },
+  { ar: "وجبات الخميس", en: "Thursday Meals" },
+  { ar: "وجبات الجمعة", en: "Friday Meals" }
 ];
 
 const DEFAULT_ITEMS = [
@@ -26,23 +27,59 @@ const DEFAULT_ITEMS = [
   { id: 7, cat: "المشروبات", ar: "عصير ليمون بالنعناع", en: "Lemon Mint", price: 14 }
 ];
 
+function normalizeCategories(rawCats) {
+  if (!Array.isArray(rawCats) || !rawCats.length) {
+    return DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+  }
+  return rawCats.map((c) => {
+    if (typeof c === "string") {
+      const found = DEFAULT_CATEGORIES.find((d) => d.ar === c);
+      return { ar: c, en: found ? found.en : c };
+    }
+    return { ar: String(c.ar || c.en || "").trim(), en: String(c.en || c.ar || "").trim() };
+  }).filter((c) => c.ar);
+}
+
+function createEmptyTables(count) {
+  const map = {};
+  for (let i = 1; i <= count; i++) {
+    map[String(i)] = [];
+  }
+  return map;
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      const tablesCount = Math.min(100, Math.max(1, parseInt(parsed.tablesCount, 10) || 12));
+      const categories = normalizeCategories(parsed.categories);
+      const items = Array.isArray(parsed.items) ? parsed.items : [...DEFAULT_ITEMS];
+      const tables = Object.assign(createEmptyTables(tablesCount), parsed.tables || {});
       return {
-        categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...DEFAULT_CATEGORIES],
-        items: Array.isArray(parsed.items) ? parsed.items : [...DEFAULT_ITEMS],
+        lang: parsed.lang === "en" ? "en" : "ar",
+        tablesCount,
+        hostPin: String(parsed.hostPin || "1234"),
+        waiterHostingEnabled: parsed.waiterHostingEnabled !== false,
+        categories,
+        items,
+        tables,
         sales: Array.isArray(parsed.sales) ? parsed.sales : [],
         hospitalities: Array.isArray(parsed.hospitalities) ? parsed.hospitalities : [],
         expenses: Array.isArray(parsed.expenses) ? parsed.expenses : []
       };
     }
   } catch (e) {}
+
   return {
-    categories: [...DEFAULT_CATEGORIES],
+    lang: "ar",
+    tablesCount: 12,
+    hostPin: "1234",
+    waiterHostingEnabled: true,
+    categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
     items: [...DEFAULT_ITEMS],
+    tables: createEmptyTables(12),
     sales: [],
     hospitalities: [],
     expenses: []
@@ -50,14 +87,79 @@ function loadState() {
 }
 
 let state = loadState();
-let activeCategory = state.categories[0] || "المقبلات";
-let cart = [];
+let activeCategory = state.categories[0]?.ar || "المقبلات";
+let activeTable = "1";
+let roleMode = "cashier";
 let paidCash = 0;
 let lastReceipt = null;
 let editingItemId = null;
+let editingCatAr = null;
+let topZIndex = 520;
 
-function saveState() {
+const syncChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(SYNC_CHANNEL_NAME) : null;
+
+function broadcastSync(payload = {}) {
+  try {
+    if (syncChannel) {
+      syncChannel.postMessage({ type: "STATE_SYNC", state, ...payload, sentAt: Date.now() });
+    }
+  } catch (e) {}
+}
+
+function saveState(shouldSync = true) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  if (shouldSync) broadcastSync();
+}
+
+function getCatLabel(catObj) {
+  if (!catObj) return { main: "", sub: "" };
+  return state.lang === "en"
+    ? { main: catObj.en || catObj.ar, sub: catObj.ar || "" }
+    : { main: catObj.ar || catObj.en, sub: catObj.en || "" };
+}
+
+function getItemLabel(item) {
+  return state.lang === "en"
+    ? { main: item.en || item.ar, sub: item.ar || "" }
+    : { main: item.ar || item.en, sub: item.en || "" };
+}
+
+function applyLanguageDirection() {
+  const root = document.getElementById("htmlRoot");
+  const isEn = state.lang === "en";
+  root.lang = isEn ? "en" : "ar";
+  root.dir = isEn ? "ltr" : "rtl";
+
+  document.getElementById("storeTitle").textContent = isEn
+    ? "Najmat Dimashq - Montazah POS"
+    : "نجمة دمشق - فرع المنتزه POS";
+  document.getElementById("storeContacts").textContent = isEn
+    ? "Tel: 44355226 - 44355227"
+    : "هاتف: 44355226 - 44355227";
+  document.getElementById("langToggleBtn").textContent = isEn ? "العربية" : "AR / EN";
+  document.getElementById("backupBtn").textContent = isEn ? "Backup" : "نسخة احتياطية";
+  document.getElementById("printA4Btn").textContent = isEn ? "Print A4" : "طباعة A4";
+  document.getElementById("invoiceTitle").textContent = isEn ? "Current Bill" : "الفاتورة الحالية";
+  document.getElementById("paidLabel").textContent = isEn ? "Cash Paid:" : "المدفوع نقداً:";
+  document.getElementById("changeLabel").textContent = isEn ? "Change:" : "الباقي:";
+  document.getElementById("totalLabel").textContent = isEn ? "Total:" : "الإجمالي:";
+  document.getElementById("payCashBtn").textContent = isEn ? "Pay Cash" : "دفع نقداً";
+  document.getElementById("payCardBtn").textContent = isEn ? "Pay Card" : "دفع بطاقة";
+  document.getElementById("reprintBtn").textContent = isEn ? "Reprint" : "إعادة طباعة";
+  document.getElementById("clearTableBtn").textContent = isEn ? "Clear Table" : "تفريغ الطاولة";
+  document.getElementById("addItemBtn").textContent = isEn ? "Add Item" : "إضافة صنف";
+  document.getElementById("sendWaiterOrderBtn").textContent = isEn ? "Sync Order to Cashier" : "إرسال ومزامنة الطلب للكاشير";
+  document.getElementById("longPressHint").textContent = isEn
+    ? "Tip: Long-press any category or item to edit name, price, or category."
+    : "نصيحة: اضغط مطولاً على أي قسم أو صنف لتعديل الاسم أو السعر أو القسم.";
+
+  document.getElementById("navPosBtn").textContent = isEn ? "POS & Tables" : "الكاشير والطاولات";
+  document.getElementById("navExpensesBtn").textContent = isEn ? "Expenses" : "المصروفات";
+  document.getElementById("navReportsBtn").textContent = isEn ? "Reports" : "التقارير";
+  document.getElementById("navChartBtn").textContent = isEn ? "Chart" : "الرسم البياني";
+  document.getElementById("navHospBtn").textContent = isEn ? "Hospitality" : "الضيافة";
+  document.getElementById("navCatsBtn").textContent = isEn ? "Categories" : "الأقسام";
+  document.getElementById("navSettingsBtn").textContent = isEn ? "Settings" : "الإعدادات";
 }
 
 function updateCloudIndicator() {
@@ -66,67 +168,149 @@ function updateCloudIndicator() {
   const online = navigator.onLine;
   if (online) {
     dot.classList.add("online");
-    text.textContent = "سحابي متصل";
+    text.textContent = state.lang === "en" ? "Online + Local Sync" : "سحابي متصل + مزامنة";
   } else {
     dot.classList.remove("online");
-    text.textContent = "وضع محلي (بدون نت)";
+    text.textContent = state.lang === "en" ? "Offline Local Mode" : "وضع محلي (بدون نت)";
   }
 }
 
 window.addEventListener("online", updateCloudIndicator);
 window.addEventListener("offline", updateCloudIndicator);
 
-function renderTabs() {
-  const buttons = document.querySelectorAll(".tab-btn");
-  const sections = document.querySelectorAll(".page-section");
-  buttons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      buttons.forEach((b) => b.classList.remove("active"));
-      sections.forEach((s) => s.classList.remove("active"));
-      btn.classList.add("active");
-      const targetId = btn.getAttribute("data-tab");
-      const targetSec = document.getElementById(targetId);
-      if (targetSec) targetSec.classList.add("active");
-      if (targetId === "chartTab") renderChart();
-      if (targetId === "reportsTab") renderReports();
-      if (targetId === "managerTab") renderHospitalities();
-      if (targetId === "categoriesTab") renderCategoriesPage();
-      if (targetId === "expensesTab") renderExpenses();
-    });
+function attachLongPress(el, onLongPress, onTap) {
+  let timer = null;
+  let triggered = false;
+
+  const start = () => {
+    triggered = false;
+    timer = setTimeout(() => {
+      triggered = true;
+      onLongPress();
+    }, 550);
+  };
+
+  const cancel = () => {
+    if (timer) clearTimeout(timer);
+  };
+
+  el.addEventListener("pointerdown", start);
+  el.addEventListener("pointerup", cancel);
+  el.addEventListener("pointerleave", cancel);
+  el.addEventListener("pointercancel", cancel);
+  el.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    onLongPress();
   });
+  el.addEventListener("click", () => {
+    if (triggered) return;
+    if (onTap) onTap();
+  });
+}
+
+function ensureTablesIntegrity() {
+  for (let i = 1; i <= state.tablesCount; i++) {
+    const key = String(i);
+    if (!Array.isArray(state.tables[key])) state.tables[key] = [];
+  }
+  if (Number(activeTable) > state.tablesCount) {
+    activeTable = "1";
+  }
+}
+
+function renderTablesBar() {
+  ensureTablesIntegrity();
+  const bar = document.getElementById("tablesBar");
+  bar.innerHTML = "";
+
+  const label = document.createElement("span");
+  label.style.fontSize = "12px";
+  label.style.fontWeight = "bold";
+  label.style.color = "#fbbf24";
+  label.textContent = state.lang === "en" ? "Tables:" : "الطاولات:";
+  bar.appendChild(label);
+
+  for (let i = 1; i <= state.tablesCount; i++) {
+    const tId = String(i);
+    const itemsInTable = state.tables[tId] || [];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "table-chip"
+      + (tId === activeTable ? " active" : "")
+      + (itemsInTable.length > 0 ? " has-order" : "");
+    const prefix = state.lang === "en" ? "T" : "طاولة";
+    btn.textContent = itemsInTable.length > 0 ? `${prefix} ${tId} (${itemsInTable.length})` : `${prefix} ${tId}`;
+    btn.addEventListener("click", () => {
+      activeTable = tId;
+      paidCash = 0;
+      renderTablesBar();
+      renderCart();
+    });
+    bar.appendChild(btn);
+  }
 }
 
 function renderCategoriesBar() {
   const bar = document.getElementById("catsBar");
   bar.innerHTML = "";
-  if (!state.categories.includes(activeCategory)) {
-    activeCategory = state.categories[0] || "";
+  if (!state.categories.some((c) => c.ar === activeCategory)) {
+    activeCategory = state.categories[0]?.ar || "";
   }
   state.categories.forEach((cat) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "cat-btn" + (cat === activeCategory ? " active" : "");
-    btn.textContent = cat;
-    btn.addEventListener("click", () => {
-      activeCategory = cat;
-      renderCategoriesBar();
-      renderItems();
-    });
+    btn.className = "cat-btn" + (cat.ar === activeCategory ? " active" : "");
+    const lbl = getCatLabel(cat);
+    btn.textContent = lbl.main;
+    attachLongPress(
+      btn,
+      () => openEditCatModal(cat),
+      () => {
+        activeCategory = cat.ar;
+        renderCategoriesBar();
+        renderItems();
+      }
+    );
     bar.appendChild(btn);
   });
 }
 
-function openEditModal(item) {
+function openEditItemModal(item) {
+  if (roleMode !== "cashier") return;
   editingItemId = item.id;
-  document.getElementById("editAr").value = item.ar;
-  document.getElementById("editEn").value = item.en;
-  document.getElementById("editPrice").value = item.price;
-  document.getElementById("editModal").classList.add("show");
+  document.getElementById("editItemAr").value = item.ar;
+  document.getElementById("editItemEn").value = item.en;
+  document.getElementById("editItemPrice").value = item.price;
+
+  const sel = document.getElementById("editItemCat");
+  sel.innerHTML = "";
+  state.categories.forEach((c) => {
+    const opt = document.createElement("option");
+    opt.value = c.ar;
+    opt.textContent = `${c.ar} - ${c.en}`;
+    if (c.ar === item.cat) opt.selected = true;
+    sel.appendChild(opt);
+  });
+
+  document.getElementById("editItemModal").classList.add("show");
 }
 
-function closeEditModal() {
+function closeEditItemModal() {
   editingItemId = null;
-  document.getElementById("editModal").classList.remove("show");
+  document.getElementById("editItemModal").classList.remove("show");
+}
+
+function openEditCatModal(cat) {
+  if (roleMode !== "cashier") return;
+  editingCatAr = cat.ar;
+  document.getElementById("editCatAr").value = cat.ar;
+  document.getElementById("editCatEn").value = cat.en;
+  document.getElementById("editCatModal").classList.add("show");
+}
+
+function closeEditCatModal() {
+  editingCatAr = null;
+  document.getElementById("editCatModal").classList.remove("show");
 }
 
 function renderItems() {
@@ -134,107 +318,106 @@ function renderItems() {
   grid.innerHTML = "";
   const filtered = state.items.filter((it) => it.cat === activeCategory);
   if (!filtered.length) {
-    grid.innerHTML = "<div style='color:#94a3b8;'>لا توجد أصناف في هذه الخانة بعد. أضف صنفاً من الأعلى.</div>";
+    grid.innerHTML = `<div style='color:#94a3b8;'>${state.lang === "en" ? "No items in this category yet." : "لا توجد أصناف في هذه الخانة بعد. أضف صنفاً من الأعلى."}</div>`;
     return;
   }
+
   filtered.forEach((item, idx) => {
     const card = document.createElement("div");
     card.className = "item-card";
 
-    const arEl = document.createElement("div");
-    arEl.className = "item-ar";
-    arEl.textContent = item.ar;
+    const lbl = getItemLabel(item);
+    const mainEl = document.createElement("div");
+    mainEl.className = "item-main";
+    mainEl.textContent = lbl.main;
 
-    const enEl = document.createElement("div");
-    enEl.className = "item-en";
-    enEl.textContent = item.en;
+    const subEl = document.createElement("div");
+    subEl.className = "item-sub";
+    subEl.textContent = lbl.sub;
 
     const priceEl = document.createElement("div");
     priceEl.className = "item-price" + (idx % 2 === 1 ? " alt-green" : "");
-    priceEl.textContent = `${Number(item.price).toFixed(2)} ر.ق`;
+    priceEl.textContent = `${Number(item.price).toFixed(2)} ${state.lang === "en" ? "QAR" : "ر.ق"}`;
 
-    card.appendChild(arEl);
-    card.appendChild(enEl);
+    card.appendChild(mainEl);
+    card.appendChild(subEl);
     card.appendChild(priceEl);
 
-    let pressTimer = null;
-    let longPressed = false;
-
-    const startPress = () => {
-      longPressed = false;
-      pressTimer = setTimeout(() => {
-        longPressed = true;
-        openEditModal(item);
-      }, 550);
-    };
-
-    const cancelPress = () => {
-      if (pressTimer) clearTimeout(pressTimer);
-    };
-
-    card.addEventListener("pointerdown", startPress);
-    card.addEventListener("pointerup", cancelPress);
-    card.addEventListener("pointerleave", cancelPress);
-    card.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      openEditModal(item);
-    });
-
-    card.addEventListener("click", () => {
-      if (longPressed) return;
-      addToCart(item);
-    });
+    attachLongPress(
+      card,
+      () => openEditItemModal(item),
+      () => addToCart(item)
+    );
 
     grid.appendChild(card);
   });
 }
 
+function getCurrentTableCart() {
+  ensureTablesIntegrity();
+  return state.tables[activeTable] || [];
+}
+
 function addToCart(item) {
-  const existing = cart.find((c) => c.id === item.id);
+  ensureTablesIntegrity();
+  const list = state.tables[activeTable];
+  const existing = list.find((c) => c.id === item.id);
   if (existing) {
     existing.qty += 1;
   } else {
-    cart.push({ id: item.id, ar: item.ar, en: item.en, price: Number(item.price), qty: 1 });
+    list.push({ id: item.id, ar: item.ar, en: item.en, price: Number(item.price), qty: 1 });
   }
+  saveState();
+  renderTablesBar();
   renderCart();
 }
 
 function getCartTotal() {
-  return cart.reduce((sum, row) => sum + row.price * row.qty, 0);
+  return getCurrentTableCart().reduce((sum, row) => sum + row.price * row.qty, 0);
 }
 
 function renderCart() {
   const box = document.getElementById("invoiceLines");
   const totalEl = document.getElementById("invoiceTotal");
+  const waiterTotalEl = document.getElementById("waiterTotalVal");
   const paidEl = document.getElementById("paidAmount");
   const changeEl = document.getElementById("changeAmount");
+  const badge = document.getElementById("activeTableBadge");
 
+  badge.textContent = state.lang === "en" ? `Table ${activeTable}` : `طاولة ${activeTable}`;
+  const cart = getCurrentTableCart();
   const total = getCartTotal();
-  totalEl.textContent = `${total.toFixed(2)} ر.ق`;
+  const unit = state.lang === "en" ? "QAR" : "ر.ق";
+
+  totalEl.textContent = `${total.toFixed(2)} ${unit}`;
+  if (waiterTotalEl) waiterTotalEl.textContent = `${total.toFixed(2)} ${unit}`;
   paidEl.textContent = paidCash.toFixed(2);
   const diff = Math.max(0, paidCash - total);
   changeEl.textContent = diff.toFixed(2);
 
   if (!cart.length) {
-    box.innerHTML = "الفاتورة فارغة";
+    box.innerHTML = state.lang === "en" ? "Table bill is empty" : "الفاتورة فارغة";
     return;
   }
 
   box.innerHTML = "";
   cart.forEach((row) => {
+    const lbl = getItemLabel(row);
     const line = document.createElement("div");
     line.className = "line-row";
-    line.innerHTML = `<span>${row.ar} (${row.qty})</span><span>${(row.price * row.qty).toFixed(2)} ر.ق</span>`;
+    line.innerHTML = `<span>${lbl.main} (${row.qty})</span><span>${(row.price * row.qty).toFixed(2)} ${unit}</span>`;
 
     const minusBtn = document.createElement("button");
     minusBtn.type = "button";
-    minusBtn.className = "btn btn-red";
+    minusBtn.className = "btn btn-red btn-sm";
     minusBtn.textContent = "-";
     minusBtn.addEventListener("click", () => {
       row.qty -= 1;
       if (row.qty <= 0) {
-        cart = cart.filter((x) => x.id !== row.id);
+        state.tables[activeTable] = state.tables[activeTable].filter((x) => x.id !== row.id);
       }
+      saveState();
+      renderTablesBar();
       renderCart();
     });
 
@@ -248,7 +431,7 @@ function buildReceiptText(sale) {
     "نجمة دمشق - فرع المنتزه",
     "هاتف: 44355226 - 44355227",
     "------------------------------",
-    `فاتورة رقم: #${sale.id}`,
+    `فاتورة رقم: #${sale.id} | طاولة: ${sale.table || "-"}`,
     `الوقت: ${sale.time}`,
     `طريقة الدفع: ${sale.method}`,
     "------------------------------"
@@ -270,8 +453,9 @@ function printViaRawBT(receiptText) {
 }
 
 function completePayment(method) {
+  const cart = getCurrentTableCart();
   if (!cart.length) {
-    alert("أضف أصنافاً إلى الفاتورة أولاً.");
+    alert("أضف أصنافاً إلى الطاولة أولاً.");
     return;
   }
   const total = getCartTotal();
@@ -280,6 +464,7 @@ function completePayment(method) {
 
   const sale = {
     id: Date.now().toString().slice(-6),
+    table: activeTable,
     method,
     items: cart.map((c) => ({ ...c })),
     total,
@@ -289,11 +474,12 @@ function completePayment(method) {
   };
 
   state.sales.unshift(sale);
+  state.tables[activeTable] = [];
   lastReceipt = sale;
+  paidCash = 0;
   saveState();
 
-  cart = [];
-  paidCash = 0;
+  renderTablesBar();
   renderCart();
   renderReports();
   renderChart();
@@ -310,11 +496,11 @@ function renderReports() {
   tbody.innerHTML = "";
   state.sales.forEach((sale) => {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td>#${sale.id}</td><td>${sale.method}</td><td>${sale.total.toFixed(2)}</td><td>${sale.paid.toFixed(2)}</td><td>${sale.change.toFixed(2)}</td><td>${sale.time}</td>`;
+    tr.innerHTML = `<td>#${sale.id}</td><td>طاولة ${sale.table || "-"}</td><td>${sale.method}</td><td>${sale.total.toFixed(2)}</td><td>${sale.paid.toFixed(2)}</td><td>${sale.change.toFixed(2)}</td><td>${sale.time}</td>`;
     const tdBtn = document.createElement("td");
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "btn btn-blue";
+    btn.className = "btn btn-blue btn-sm";
     btn.textContent = "طباعة";
     btn.addEventListener("click", () => {
       lastReceipt = sale;
@@ -360,7 +546,7 @@ function renderChart() {
     ctx.fillText(sale.total.toFixed(0), x + 8, y - 6);
 
     ctx.fillStyle = "#cbd5e1";
-    ctx.fillText(`#${sale.id.slice(-3)}`, x + 10, 248);
+    ctx.fillText(`#${String(sale.id).slice(-3)}`, x + 10, 248);
   });
 }
 
@@ -379,8 +565,18 @@ function renderCategoriesPage() {
   ul.innerHTML = "";
   state.categories.forEach((cat) => {
     const li = document.createElement("li");
-    li.style.padding = "6px 0";
-    li.textContent = cat;
+    li.style.padding = "8px 10px";
+    li.style.marginBottom = "6px";
+    li.style.background = "#111827";
+    li.style.border = "1px solid #334155";
+    li.style.borderRadius = "8px";
+    li.style.cursor = "pointer";
+    li.textContent = `${cat.ar} — ${cat.en}`;
+    attachLongPress(li, () => openEditCatModal(cat), () => {
+      activeCategory = cat.ar;
+      renderCategoriesBar();
+      renderItems();
+    });
     ul.appendChild(li);
   });
 }
@@ -395,7 +591,255 @@ function renderExpenses() {
   });
 }
 
+function printExpensesA4() {
+  const totalExp = state.expenses.reduce((sum, ex) => sum + Number(ex.amount || 0), 0);
+  const rowsHtml = state.expenses.map((ex, idx) => `
+    <tr>
+      <td>${idx + 1}</td>
+      <td>${ex.company || "-"}</td>
+      <td>${ex.invNo || "-"}</td>
+      <td>${Number(ex.amount || 0).toFixed(2)} ر.ق</td>
+      <td>${ex.date || "-"}</td>
+    </tr>
+  `).join("");
+
+  const win = window.open("", "_blank", "width=850,height=650");
+  if (!win) {
+    alert("يرجى السماح بفتح النوافذ المنبثقة للطباعة.");
+    return;
+  }
+
+  win.document.write(`
+    <html lang="ar" dir="rtl">
+    <head>
+      <title>تقرير المصروفات A4 - نجمة دمشق</title>
+      <style>
+        body { font-family: Tahoma, Arial, sans-serif; padding: 24px; color: #111; }
+        h2 { margin: 0 0 6px; }
+        .meta { color: #555; font-size: 13px; margin-bottom: 16px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th, td { border: 1px solid #333; padding: 8px; text-align: center; }
+        th { background: #f1f5f9; }
+        .summary { margin-top: 14px; font-size: 15px; font-weight: bold; }
+      </style>
+    </head>
+    <body>
+      <h2>نجمة دمشق - فرع المنتزه (كشف المصروفات والمشتريات A4)</h2>
+      <div class="meta">هاتف: 44355226 - 44355227 | تاريخ الطباعة: ${new Date().toLocaleString("ar-QA")}</div>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>اسم الشركة / المورد</th>
+            <th>رقم الفاتورة</th>
+            <th>المبلغ</th>
+            <th>التاريخ</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml || '<tr><td colspan="5">لا توجد مصروفات مسجلة</td></tr>'}
+        </tbody>
+      </table>
+      <div class="summary">إجمالي المصروفات: ${totalExp.toFixed(2)} ر.ق (عدد القيود: ${state.expenses.length})</div>
+      <script>window.onload = function() { window.print(); };<\/script>
+    </body>
+    </html>
+  `);
+  win.document.close();
+}
+
+/* إدارة النوافذ المنبثقة السحب والتصغير والتكبير والإغلاق */
+function openFloatingWindow(winId) {
+  const win = document.getElementById(winId);
+  if (!win) return;
+  win.classList.remove("minimized");
+  win.classList.add("open");
+  topZIndex += 1;
+  win.style.zIndex = String(topZIndex);
+
+  if (winId === "chartWin") renderChart();
+  if (winId === "reportsWin") renderReports();
+  if (winId === "managerWin") renderHospitalities();
+  if (winId === "categoriesWin") renderCategoriesPage();
+  if (winId === "expensesWin") renderExpenses();
+  if (winId === "settingsWin") renderDiagnostics();
+  renderMinimizedDock();
+}
+
+function closeFloatingWindow(winId) {
+  const win = document.getElementById(winId);
+  if (!win) return;
+  win.classList.remove("open", "minimized", "maximized");
+  renderMinimizedDock();
+}
+
+function renderMinimizedDock() {
+  const dock = document.getElementById("minimizedDock");
+  dock.innerHTML = "";
+  document.querySelectorAll(".floating-win.open.minimized").forEach((win) => {
+    const title = win.querySelector(".win-title")?.textContent || win.id;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "btn btn-gold btn-sm";
+    chip.textContent = `🗖 ${title}`;
+    chip.addEventListener("click", () => {
+      win.classList.remove("minimized");
+      topZIndex += 1;
+      win.style.zIndex = String(topZIndex);
+      renderMinimizedDock();
+    });
+    dock.appendChild(chip);
+  });
+}
+
+function setupDraggableAndResizableWindows() {
+  document.querySelectorAll(".floating-win").forEach((win) => {
+    const header = win.querySelector(".win-header");
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+
+    header.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".win-ctrl-btn")) return;
+      if (win.classList.contains("maximized")) return;
+      dragging = true;
+      topZIndex += 1;
+      win.style.zIndex = String(topZIndex);
+
+      const rect = win.getBoundingClientRect();
+      win.style.transform = "none";
+      win.style.left = `${rect.left}px`;
+      win.style.top = `${rect.top}px`;
+
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = rect.left;
+      origTop = rect.top;
+      header.setPointerCapture(e.pointerId);
+    });
+
+    header.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      win.style.left = `${Math.max(0, origLeft + dx)}px`;
+      win.style.top = `${Math.max(0, origTop + dy)}px`;
+    });
+
+    header.addEventListener("pointerup", () => {
+      dragging = false;
+    });
+
+    win.querySelectorAll(".win-ctrl-btn").forEach((ctrl) => {
+      ctrl.addEventListener("click", () => {
+        const act = ctrl.getAttribute("data-act");
+        if (act === "close") {
+          closeFloatingWindow(win.id);
+        } else if (act === "min") {
+          win.classList.remove("maximized");
+          win.classList.toggle("minimized");
+          renderMinimizedDock();
+        } else if (act === "max") {
+          win.classList.remove("minimized");
+          win.classList.toggle("maximized");
+          renderMinimizedDock();
+        }
+      });
+    });
+  });
+}
+
+/* وضع الويتر واستضافة المدير */
+function applyRoleModeUI() {
+  const isWaiter = roleMode === "waiter";
+  document.getElementById("roleModeSelect").value = roleMode;
+  document.getElementById("addItemBox").style.display = isWaiter ? "none" : "flex";
+  document.getElementById("cashierPaySection").style.display = isWaiter ? "none" : "block";
+  document.getElementById("waiterSendSection").style.display = isWaiter ? "block" : "none";
+
+  document.getElementById("navExpensesBtn").style.display = isWaiter ? "none" : "inline-flex";
+  document.getElementById("navReportsBtn").style.display = isWaiter ? "none" : "inline-flex";
+  document.getElementById("navChartBtn").style.display = isWaiter ? "none" : "inline-flex";
+  document.getElementById("navHospBtn").style.display = isWaiter ? "none" : "inline-flex";
+  document.getElementById("navCatsBtn").style.display = isWaiter ? "none" : "inline-flex";
+  document.getElementById("navSettingsBtn").style.display = isWaiter ? "none" : "inline-flex";
+  document.getElementById("backupBtn").style.display = isWaiter ? "none" : "inline-flex";
+  document.getElementById("printA4Btn").style.display = isWaiter ? "none" : "inline-flex";
+
+  if (isWaiter) {
+    document.querySelectorAll(".floating-win.open").forEach((w) => closeFloatingWindow(w.id));
+  }
+}
+
+function renderDiagnostics() {
+  const out = document.getElementById("diagnosticsOutput");
+  const rawLen = (localStorage.getItem(STORAGE_KEY) || "").length;
+  out.textContent = [
+    `حالة التخزين المحلي: نشط (${rawLen} حرف)`,
+    `عدد الأقسام: ${state.categories.length} | عدد الأصناف: ${state.items.length}`,
+    `عدد الطاولات: ${state.tablesCount} | استضافة الويتر: ${state.waiterHostingEnabled ? "مفعّلة" : "متوقفة"}`,
+    `رمز الاستضافة الحالي: ${state.hostPin}`,
+    `إجمالي الفواتير: ${state.sales.length} | إجمالي المصروفات: ${state.expenses.length}`
+  ].join("\n");
+}
+
 function bindEvents() {
+  document.getElementById("langToggleBtn").addEventListener("click", () => {
+    state.lang = state.lang === "ar" ? "en" : "ar";
+    saveState(false);
+    applyLanguageDirection();
+    updateCloudIndicator();
+    renderTablesBar();
+    renderCategoriesBar();
+    renderItems();
+    renderCart();
+  });
+
+  document.getElementById("roleModeSelect").addEventListener("change", (e) => {
+    const nextMode = e.target.value;
+    if (nextMode === "waiter") {
+      if (!state.waiterHostingEnabled) {
+        alert("استضافة الويتر متوقفة من مدير الكاشير.");
+        e.target.value = "cashier";
+        return;
+      }
+      document.getElementById("waiterCodeInput").value = "";
+      document.getElementById("waiterAuthModal").classList.add("show");
+      e.target.value = roleMode;
+    } else {
+      roleMode = "cashier";
+      applyRoleModeUI();
+    }
+  });
+
+  document.getElementById("confirmWaiterCodeBtn").addEventListener("click", () => {
+    const code = document.getElementById("waiterCodeInput").value.trim();
+    if (code && code === state.hostPin) {
+      roleMode = "waiter";
+      document.getElementById("waiterAuthModal").classList.remove("show");
+      applyRoleModeUI();
+    } else {
+      alert("رمز الاستضافة غير صحيح.");
+    }
+  });
+
+  document.getElementById("cancelWaiterCodeBtn").addEventListener("click", () => {
+    document.getElementById("waiterAuthModal").classList.remove("show");
+  });
+
+  document.querySelectorAll("[data-open-win]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-open-win");
+      document.querySelectorAll(".nav-tabs .tab-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (target !== "pos") {
+        openFloatingWindow(target);
+      }
+    });
+  });
+
   document.getElementById("addItemBtn").addEventListener("click", () => {
     const ar = document.getElementById("itemNameAr").value.trim();
     const en = document.getElementById("itemNameEn").value.trim() || ar;
@@ -429,6 +873,28 @@ function bindEvents() {
   document.getElementById("payCardBtn").addEventListener("click", () => completePayment("بطاقة"));
   document.getElementById("payCashBtn").addEventListener("click", () => completePayment("نقداً"));
 
+  document.getElementById("clearTableBtn").addEventListener("click", () => {
+    state.tables[activeTable] = [];
+    paidCash = 0;
+    saveState();
+    renderTablesBar();
+    renderCart();
+  });
+
+  document.getElementById("sendWaiterOrderBtn").addEventListener("click", () => {
+    const cart = getCurrentTableCart();
+    if (!cart.length) {
+      alert("اختر أصنافاً للطاولة أولاً.");
+      return;
+    }
+    saveState(true);
+    broadcastSync({ waiterSentTable: activeTable });
+    const msg = document.getElementById("waiterSyncMsg");
+    msg.textContent = state.lang === "en"
+      ? `Synced Table ${activeTable} order to Cashier.`
+      : `تمت مزامنة طلب طاولة ${activeTable} مع الكاشير الرئيسي.`;
+  });
+
   document.getElementById("reprintBtn").addEventListener("click", () => {
     if (!lastReceipt) {
       alert("لا يوجد إيصال سابق لإعادة طباعته.");
@@ -461,15 +927,19 @@ function bindEvents() {
   });
 
   document.getElementById("addCatBtn").addEventListener("click", () => {
-    const catName = document.getElementById("newCatName").value.trim();
-    if (!catName) return;
-    if (!state.categories.includes(catName)) {
-      state.categories.push(catName);
+    const ar = document.getElementById("newCatAr").value.trim();
+    const en = document.getElementById("newCatEn").value.trim() || ar;
+    if (!ar) return;
+    if (!state.categories.some((c) => c.ar === ar)) {
+      state.categories.push({ ar, en });
+      activeCategory = ar;
       saveState();
       renderCategoriesBar();
       renderCategoriesPage();
+      renderItems();
     }
-    document.getElementById("newCatName").value = "";
+    document.getElementById("newCatAr").value = "";
+    document.getElementById("newCatEn").value = "";
   });
 
   document.getElementById("addExpenseBtn").addEventListener("click", () => {
@@ -493,12 +963,14 @@ function bindEvents() {
     renderExpenses();
   });
 
+  document.getElementById("printExpensesA4Btn").addEventListener("click", printExpensesA4);
+
   document.getElementById("printA4Btn").addEventListener("click", () => {
     window.print();
   });
 
   document.getElementById("backupBtn").addEventListener("click", () => {
-    saveState();
+    saveState(false);
     const dataStr = JSON.stringify({
       accountEmail: BACKUP_EMAIL,
       restaurant: "نجمة دمشق - فرع المنتزه",
@@ -515,26 +987,184 @@ function bindEvents() {
     alert(`تم حفظ نسخة المشروع والبيانات وربطها بالبريد ${BACKUP_EMAIL}`);
   });
 
-  document.getElementById("cancelEditBtn").addEventListener("click", closeEditModal);
-  document.getElementById("saveEditBtn").addEventListener("click", () => {
+  /* حفظ تعديل الصنف */
+  document.getElementById("saveEditItemBtn").addEventListener("click", () => {
     if (editingItemId === null) return;
     const target = state.items.find((x) => x.id === editingItemId);
     if (target) {
-      const ar = document.getElementById("editAr").value.trim();
-      const en = document.getElementById("editEn").value.trim();
-      const price = parseFloat(document.getElementById("editPrice").value);
+      const ar = document.getElementById("editItemAr").value.trim();
+      const en = document.getElementById("editItemEn").value.trim() || ar;
+      const price = parseFloat(document.getElementById("editItemPrice").value);
+      const cat = document.getElementById("editItemCat").value;
       if (ar) target.ar = ar;
       if (en) target.en = en;
       if (!isNaN(price) && price >= 0) target.price = price;
+      if (cat) target.cat = cat;
       saveState();
       renderItems();
+      renderCart();
     }
-    closeEditModal();
+    closeEditItemModal();
   });
+
+  document.getElementById("deleteEditItemBtn").addEventListener("click", () => {
+    if (editingItemId === null) return;
+    state.items = state.items.filter((x) => x.id !== editingItemId);
+    saveState();
+    renderItems();
+    closeEditItemModal();
+  });
+
+  document.getElementById("cancelEditItemBtn").addEventListener("click", closeEditItemModal);
+
+  /* حفظ تعديل القسم */
+  document.getElementById("saveEditCatBtn").addEventListener("click", () => {
+    if (!editingCatAr) return;
+    const catObj = state.categories.find((c) => c.ar === editingCatAr);
+    const newAr = document.getElementById("editCatAr").value.trim();
+    const newEn = document.getElementById("editCatEn").value.trim() || newAr;
+    if (catObj && newAr) {
+      const oldAr = catObj.ar;
+      catObj.ar = newAr;
+      catObj.en = newEn;
+      state.items.forEach((it) => {
+        if (it.cat === oldAr) it.cat = newAr;
+      });
+      if (activeCategory === oldAr) activeCategory = newAr;
+      saveState();
+      renderCategoriesBar();
+      renderCategoriesPage();
+      renderItems();
+    }
+    closeEditCatModal();
+  });
+
+  document.getElementById("deleteEditCatBtn").addEventListener("click", () => {
+    if (!editingCatAr) return;
+    if (state.categories.length <= 1) {
+      alert("يجب الإبقاء على قسم واحد على الأقل.");
+      return;
+    }
+    const oldAr = editingCatAr;
+    state.categories = state.categories.filter((c) => c.ar !== oldAr);
+    const fallback = state.categories[0].ar;
+    state.items.forEach((it) => {
+      if (it.cat === oldAr) it.cat = fallback;
+    });
+    if (activeCategory === oldAr) activeCategory = fallback;
+    saveState();
+    renderCategoriesBar();
+    renderCategoriesPage();
+    renderItems();
+    closeEditCatModal();
+  });
+
+  document.getElementById("cancelEditCatBtn").addEventListener("click", closeEditCatModal);
+
+  /* الإعدادات وإصلاح الأخطاء */
+  document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+    const count = Math.min(100, Math.max(1, parseInt(document.getElementById("tablesCountInput").value, 10) || 12));
+    const pin = document.getElementById("hostPinInput").value.trim() || "1234";
+    const enabled = document.getElementById("waiterHostingEnabled").value === "true";
+
+    state.tablesCount = count;
+    state.hostPin = pin;
+    state.waiterHostingEnabled = enabled;
+    ensureTablesIntegrity();
+    saveState();
+    renderTablesBar();
+    renderCart();
+    renderDiagnostics();
+    alert("تم حفظ إعدادات الطاولات واستضافة الويتر.");
+  });
+
+  document.getElementById("repairDataBtn").addEventListener("click", () => {
+    state.categories = normalizeCategories(state.categories);
+    if (!Array.isArray(state.items)) state.items = [...DEFAULT_ITEMS];
+    if (!Array.isArray(state.sales)) state.sales = [];
+    if (!Array.isArray(state.expenses)) state.expenses = [];
+    if (!Array.isArray(state.hospitalities)) state.hospitalities = [];
+    ensureTablesIntegrity();
+    saveState();
+    renderTablesBar();
+    renderCategoriesBar();
+    renderItems();
+    renderCart();
+    renderDiagnostics();
+    alert("تم فحص وإصلاح بنية البيانات بنجاح.");
+  });
+
+  document.getElementById("restoreDefaultsBtn").addEventListener("click", () => {
+    if (!confirm("استعادة الأقسام والأصناف الافتراضية مع الإبقاء على المبيعات والمصروفات؟")) return;
+    state.categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+    state.items = [...DEFAULT_ITEMS];
+    activeCategory = state.categories[0].ar;
+    saveState();
+    renderCategoriesBar();
+    renderCategoriesPage();
+    renderItems();
+    renderDiagnostics();
+  });
+
+  document.getElementById("clearAllDataBtn").addEventListener("click", () => {
+    if (!confirm("هل أنت متأكد من مسح كل البيانات المحلية وإعادة ضبط النظام؟")) return;
+    localStorage.removeItem(STORAGE_KEY);
+    state = loadState();
+    activeCategory = state.categories[0].ar;
+    activeTable = "1";
+    saveState(false);
+    renderTablesBar();
+    renderCategoriesBar();
+    renderItems();
+    renderCart();
+    renderReports();
+    renderExpenses();
+    renderHospitalities();
+    renderDiagnostics();
+  });
+
+  /* المزامنة اللحظية بين التبويبات والأجهزة */
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_KEY && e.newValue) {
+      state = loadState();
+      renderTablesBar();
+      renderCategoriesBar();
+      renderItems();
+      renderCart();
+      renderReports();
+      renderExpenses();
+    }
+  });
+
+  if (syncChannel) {
+    syncChannel.onmessage = (ev) => {
+      if (ev.data && ev.data.type === "STATE_SYNC" && ev.data.state) {
+        state = { ...state, ...ev.data.state };
+        ensureTablesIntegrity();
+        renderTablesBar();
+        renderCategoriesBar();
+        renderItems();
+        renderCart();
+        renderReports();
+        if (ev.data.waiterSentTable && roleMode === "cashier") {
+          activeTable = String(ev.data.waiterSentTable);
+          renderTablesBar();
+          renderCart();
+        }
+      }
+    };
+  }
 }
 
+document.getElementById("tablesCountInput").value = state.tablesCount;
+document.getElementById("hostPinInput").value = state.hostPin;
+document.getElementById("waiterHostingEnabled").value = String(state.waiterHostingEnabled);
+
+applyLanguageDirection();
 updateCloudIndicator();
-renderTabs();
+setupDraggableAndResizableWindows();
+applyRoleModeUI();
+renderTablesBar();
 renderCategoriesBar();
 renderItems();
 renderCart();
@@ -542,4 +1172,5 @@ renderReports();
 renderHospitalities();
 renderCategoriesPage();
 renderExpenses();
+renderDiagnostics();
 bindEvents();
