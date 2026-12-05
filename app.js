@@ -1,3 +1,770 @@
+const STORAGE_KEY = "najmat_dimashq_montazah_pos_v2";
+const BACKUP_EMAIL = "bakur.hsh@gmail.com";
+const SYNC_CHANNEL_NAME = "najmat_dimashq_pos_sync_v1";
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyD4GXzWUQwN1Uhi9b6aJTZ6SKE6IBQGggA",
+  authDomain: "dmascus-star-resturant.firebaseapp.com",
+  databaseURL: "https://dmascus-star-resturant-default-rtdb.firebaseio.com",
+  projectId: "dmascus-star-resturant",
+  storageBucket: "dmascus-star-resturant.firebasestorage.app",
+  messagingSenderId: "432431245852",
+  appId: "1:432431245852:web:cd2f6609c066a67f430dd9"
+};
+
+const CLOUD_DOC_PATH = "najmat_dimashq_montazah/pos_state";
+let dbRef = null;
+let isApplyingCloudState = false;
+
+const AUTH_USERS = [
+  {
+    username: "admin",
+    password: "123",
+    email: "bakur.hsh@gmail.com",
+    nameAr: "المدير العام",
+    nameEn: "Admin",
+    role: "cashier"
+  },
+  {
+    username: "cashier1",
+    password: "111",
+    email: "bakur.hsh@gmail.com",
+    nameAr: "كاشير 1",
+    nameEn: "Cashier 1",
+    role: "cashier"
+  },
+  {
+    username: "waiter1",
+    password: "222",
+    email: "bakur.hsh@gmail.com",
+    nameAr: "ويتر 1",
+    nameEn: "Waiter 1",
+    role: "waiter"
+  }
+];
+const AUTH_SESSION_KEY = "najmat_dimashq_auth_user_v1";
+let currentUser = null;
+
+function getSavedSessionUser() {
+  try {
+    const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return (
+      AUTH_USERS.find(
+        (u) => u.username === parsed.username && u.password === parsed.password
+      ) || null
+    );
+  } catch (e) {
+    return null;
+  }
+}
+
+function sendPasswordRecoveryEmail(account, targetEmail) {
+  const defaultRecipient =
+    targetEmail ||
+    account?.email ||
+    (typeof BACKUP_EMAIL !== "undefined" ? BACKUP_EMAIL : "");
+
+  const subject = encodeURIComponent(
+    `استعادة كلمة المرور - نقطة بيع نجمة دمشق (${account ? account.username : "POS"})`
+  );
+
+  const bodyLines = [
+    "مرحباً،",
+    "تم طلب استعادة بيانات الدخول لنظام نقطة بيع نجمة دمشق - فرع المنتزه:",
+    "",
+    `اسم المستخدم: ${account ? account.username : "غير محدد"}`,
+    `الصلاحية / الاسم: ${account ? account.nameAr : ""}`,
+    `كلمة المرور الحالية: ${account ? account.password : ""}`,
+    `التاريخ والوقت: ${new Date().toLocaleString("ar-QA")}`,
+    "",
+    "يرجى تغيير كلمة المرور بعد الدخول لحماية الحساب."
+  ];
+
+  const body = encodeURIComponent(bodyLines.join("\n"));
+  window.location.href = `mailto:${encodeURIComponent(defaultRecipient)}?subject=${subject}&body=${body}`;
+}
+
+function showForgotPasswordModal(prefillUsername = "") {
+  const existing = document.getElementById("posForgotModal");
+  if (existing) existing.remove();
+
+  const isEn = typeof state !== "undefined" && state.lang === "en";
+  const modal = document.createElement("div");
+  modal.id = "posForgotModal";
+  modal.style.cssText = `
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    background: rgba(2, 6, 23, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    font-family: Tahoma, Arial, sans-serif;
+    direction: ${isEn ? "ltr" : "rtl"};
+  `;
+
+  modal.innerHTML = `
+    <div style="
+      width: 100%;
+      max-width: 360px;
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 20px;
+      color: #f8fafc;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+    ">
+      <h3 style="margin:0 0 6px; font-size:16px; color:#fbbf24; text-align:center;">
+        ${isEn ? "Forgot Password" : "نسيت كلمة المرور"}
+      </h3>
+      <p style="margin:0 0 14px; font-size:12px; color:#94a3b8; text-align:center;">
+        ${
+          isEn
+            ? "Enter your username or email to send recovery details."
+            : "أدخل اسم المستخدم أو البريد الإلكتروني لإرسال بيانات الاستعادة."
+        }
+      </p>
+
+      <label style="display:block; font-size:12px; margin-bottom:6px; color:#cbd5e1;">
+        ${isEn ? "Username or Email" : "اسم المستخدم أو البريد الإلكتروني"}
+      </label>
+      <input id="forgotIdentifierInput" type="text" value="${prefillUsername}" placeholder="${
+        isEn ? "e.g. admin or email@example.com" : "مثال: admin أو البريد الإلكتروني"
+      }" style="
+        width:100%; padding:10px 12px; margin-bottom:10px; border-radius:8px;
+        border:1px solid #475569; background:#0f172a; color:#fff; font-size:13px; box-sizing:border-box;
+      " />
+
+      <div id="forgotStatusMsg" style="
+        min-height:18px; font-size:12px; margin-bottom:10px; text-align:center; color:#f87171;
+      "></div>
+
+      <div style="display:flex; gap:8px;">
+        <button id="forgotSendBtn" type="button" style="
+          flex:1; padding:10px; border:none; border-radius:8px;
+          background:#3b82f6; color:#fff; font-weight:bold; font-size:13px; cursor:pointer;
+        ">
+          ${isEn ? "Send to Email" : "إرسال للإيميل"}
+        </button>
+        <button id="forgotCancelBtn" type="button" style="
+          padding:10px 14px; border:1px solid #475569; border-radius:8px;
+          background:#1e293b; color:#e2e8f0; font-size:13px; cursor:pointer;
+        ">
+          ${isEn ? "Cancel" : "إلغاء"}
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  const inputEl = document.getElementById("forgotIdentifierInput");
+  const statusEl = document.getElementById("forgotStatusMsg");
+  const sendBtn = document.getElementById("forgotSendBtn");
+  const cancelBtn = document.getElementById("forgotCancelBtn");
+
+  cancelBtn.addEventListener("click", () => modal.remove());
+
+  sendBtn.addEventListener("click", () => {
+    const val = (inputEl.value || "").trim().toLowerCase();
+    if (!val) {
+      statusEl.style.color = "#f87171";
+      statusEl.textContent = isEn
+        ? "Please enter a username or email."
+        : "يرجى إدخال اسم المستخدم أو البريد الإلكتروني.";
+      return;
+    }
+
+    const matchedUser = AUTH_USERS.find(
+      (u) =>
+        u.username.toLowerCase() === val ||
+        (u.email && u.email.toLowerCase() === val)
+    );
+
+    const targetEmail = val.includes("@")
+      ? val
+      : matchedUser?.email ||
+        (typeof BACKUP_EMAIL !== "undefined" ? BACKUP_EMAIL : "");
+
+    if (!matchedUser && !val.includes("@")) {
+      statusEl.style.color = "#f87171";
+      statusEl.textContent = isEn
+        ? "User not found."
+        : "اسم المستخدم غير موجود.";
+      return;
+    }
+
+    statusEl.style.color = "#22c55e";
+    statusEl.textContent = isEn
+      ? "Opening email client..."
+      : "جاري فتح البريد الإلكتروني لإرسال البيانات...";
+
+    sendPasswordRecoveryEmail(matchedUser, targetEmail);
+
+    setTimeout(() => {
+      modal.remove();
+    }, 600);
+  });
+
+  setTimeout(() => inputEl.focus(), 50);
+}
+
+function showLoginScreen() {
+  const existing = document.getElementById("posLoginOverlay");
+  if (existing) existing.remove();
+
+  const isEn = typeof state !== "undefined" && state.lang === "en";
+  const overlay = document.createElement("div");
+  overlay.id = "posLoginOverlay";
+  overlay.style.cssText = `
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: #0b1120;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    font-family: Tahoma, Arial, sans-serif;
+    direction: ${isEn ? "ltr" : "rtl"};
+  `;
+
+  overlay.innerHTML = `
+    <div style="
+      width: 100%;
+      max-width: 360px;
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    ">
+      <div style="text-align:center; font-size:28px; color:#fbbf24; margin-bottom:6px;">★</div>
+      <h2 style="margin:0 0 4px; text-align:center; font-size:18px; color:#f8fafc;">
+        ${isEn ? "Najmat Dimashq POS" : "نقطة بيع نجمة دمشق"}
+      </h2>
+      <p style="margin:0 0 18px; text-align:center; font-size:12px; color:#94a3b8;">
+        ${isEn ? "Sign in with username and password" : "تسجيل الدخول باسم المستخدم وكلمة المرور"}
+      </p>
+
+      <label style="display:block; font-size:12px; margin-bottom:6px; color:#cbd5e1;">
+        ${isEn ? "Username" : "اسم المستخدم"}
+      </label>
+      <input id="loginUsernameInput" type="text" autocomplete="username" placeholder="${
+        isEn ? "Enter username" : "أدخل اسم المستخدم"
+      }" style="
+        width:100%; padding:10px 12px; margin-bottom:12px; border-radius:8px;
+        border:1px solid #475569; background:#0f172a; color:#fff; font-size:14px; box-sizing:border-box;
+      " />
+
+      <label style="display:block; font-size:12px; margin-bottom:6px; color:#cbd5e1;">
+        ${isEn ? "Password" : "كلمة المرور"}
+      </label>
+      <input id="loginPasswordInput" type="password" autocomplete="current-password" placeholder="${
+        isEn ? "Enter password" : "أدخل كلمة المرور"
+      }" style="
+        width:100%; padding:10px 12px; margin-bottom:8px; border-radius:8px;
+        border:1px solid #475569; background:#0f172a; color:#fff; font-size:14px; box-sizing:border-box;
+      " />
+
+      <div style="text-align:${isEn ? "right" : "left"}; margin-bottom:10px;">
+        <button id="forgotPasswordBtn" type="button" style="
+          background:none; border:none; padding:0; color:#60a5fa;
+          font-size:12px; cursor:pointer; text-decoration:underline;
+        ">
+          ${isEn ? "Forgot password?" : "نسيت كلمة المرور؟"}
+        </button>
+      </div>
+
+      <div id="loginErrorMsg" style="
+        min-height:18px; font-size:12px; color:#f87171; margin-bottom:10px; text-align:center;
+      "></div>
+
+      <button id="loginSubmitBtn" type="button" style="
+        width:100%; padding:11px; border:none; border-radius:8px;
+        background:#22c55e; color:#052e16; font-weight:bold; font-size:14px; cursor:pointer;
+      ">
+        ${isEn ? "Login" : "دخول"}
+      </button>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  const userInput = document.getElementById("loginUsernameInput");
+  const passInput = document.getElementById("loginPasswordInput");
+  const forgotBtn = document.getElementById("forgotPasswordBtn");
+  const errEl = document.getElementById("loginErrorMsg");
+  const submitBtn = document.getElementById("loginSubmitBtn");
+
+  forgotBtn.addEventListener("click", () => {
+    showForgotPasswordModal((userInput.value || "").trim());
+  });
+
+  const attemptLogin = () => {
+    const uVal = (userInput.value || "").trim().toLowerCase();
+    const pVal = (passInput.value || "").trim();
+
+    const matched = AUTH_USERS.find(
+      (u) => u.username.toLowerCase() === uVal && u.password === pVal
+    );
+
+    if (!matched) {
+      errEl.textContent = isEn
+        ? "Invalid username or password."
+        : "اسم المستخدم أو كلمة المرور غير صحيحة.";
+      return;
+    }
+
+    currentUser = matched;
+    sessionStorage.setItem(
+      AUTH_SESSION_KEY,
+      JSON.stringify({
+        username: matched.username,
+        password: matched.password
+      })
+    );
+    if (
+      typeof roleMode !== "undefined" &&
+      (matched.role === "waiter" || matched.role === "cashier")
+    ) {
+      roleMode = matched.role;
+    }
+    overlay.remove();
+    if (typeof startPosApp === "function") {
+      startPosApp();
+    } else if (typeof initApp === "function") {
+      initApp();
+    }
+  };
+
+  submitBtn.addEventListener("click", attemptLogin);
+  passInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") attemptLogin();
+  });
+  userInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") passInput.focus();
+  });
+
+  setTimeout(() => userInput.focus(), 50);
+}
+
+function logoutPosUser() {
+  currentUser = null;
+  sessionStorage.removeItem(AUTH_SESSION_KEY);
+  showLoginScreen();
+}
+
+function ensureLogoutButton() {
+  if (document.getElementById("posLogoutBtn")) return;
+  const headerTarget =
+    document.getElementById("langToggleBtn")?.parentElement ||
+    document.querySelector("header") ||
+    document.body;
+
+  const isEn = typeof state !== "undefined" && state.lang === "en";
+  const btn = document.createElement("button");
+  btn.id = "posLogoutBtn";
+  btn.type = "button";
+  btn.className = "btn btn-red btn-sm";
+  btn.textContent = isEn ? "Logout" : "خروج";
+  btn.style.marginInlineStart = "6px";
+  btn.addEventListener("click", logoutPosUser);
+  headerTarget.appendChild(btn);
+}
+
+const DEFAULT_CATEGORIES = [
+  { ar: "المقبلات", en: "Appetizers" },
+  { ar: "السندويشات", en: "Sandwiches" },
+  { ar: "الوجبات الخفيفة", en: "Snacks" },
+  { ar: "المشاوي", en: "Grills" },
+  { ar: "المشروبات", en: "Beverages" }
+];
+
+const DEFAULT_ITEMS = [
+  { id: 1, cat: "المقبلات", ar: "حمص", en: "Hummus", price: 14 },
+  { id: 2, cat: "المقبلات", ar: "متبل", en: "Mutabbal", price: 15 },
+  { id: 3, cat: "السندويشات", ar: "شاورما دجاج", en: "Chicken Shawarma", price: 16 },
+  { id: 4, cat: "السندويشات", ar: "شاورما لحم", en: "Beef Shawarma", price: 18 },
+  { id: 5, cat: "الوجبات الخفيفة", ar: "بطاطا مقلية", en: "French Fries", price: 10 },
+  { id: 6, cat: "المشاوي", ar: "مشكل مشاوي", en: "Mixed Grill", price: 55 },
+  { id: 7, cat: "المشروبات", ar: "عصير ليمون بالنعناع", en: "Lemon Mint", price: 14 }
+];
+
+function createDefaultState() {
+  const tables = {};
+  for (let i = 1; i <= 12; i++) {
+    tables[String(i)] = [];
+  }
+  return {
+    lang: "ar",
+    tables,
+    categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    items: DEFAULT_ITEMS.map((it) => ({ ...it })),
+    sales: [],
+    hospitalities: []
+  };
+}
+
+let state = loadLocalState();
+let activeTable = "1";
+let activeCategory = state.categories[0]?.ar || "المقبلات";
+let paidCash = 0;
+let lastReceipt = null;
+let roleMode = "cashier";
+let syncChannel = null;
+
+function ensureTablesIntegrity() {
+  if (!state.tables || typeof state.tables !== "object") {
+    state.tables = {};
+  }
+  for (let i = 1; i <= 12; i++) {
+    if (!Array.isArray(state.tables[String(i)])) {
+      state.tables[String(i)] = [];
+    }
+  }
+  if (!Array.isArray(state.categories) || !state.categories.length) {
+    state.categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+  }
+  if (!Array.isArray(state.items)) {
+    state.items = DEFAULT_ITEMS.map((it) => ({ ...it }));
+  }
+  if (!Array.isArray(state.sales)) {
+    state.sales = [];
+  }
+  if (!Array.isArray(state.hospitalities)) {
+    state.hospitalities = [];
+  }
+}
+
+function loadLocalState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    const parsed = JSON.parse(raw);
+    const base = createDefaultState();
+    return {
+      ...base,
+      ...parsed,
+      tables: { ...base.tables, ...(parsed.tables || {}) }
+    };
+  } catch (e) {
+    return createDefaultState();
+  }
+}
+
+function saveState(pushToCloud = true) {
+  ensureTablesIntegrity();
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    console.warn("Local save warning:", e);
+  }
+  if (syncChannel) {
+    try {
+      syncChannel.postMessage({ type: "STATE_UPDATED", payload: state });
+    } catch (e) {}
+  }
+  if (pushToCloud && dbRef && !isApplyingCloudState) {
+    dbRef.set(state).catch((err) => console.warn("Cloud sync warning:", err));
+  }
+}
+
+function initCloudSync() {
+  const statusEl = document.getElementById("cloudStatus");
+  try {
+    if ("BroadcastChannel" in window) {
+      syncChannel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      syncChannel.onmessage = (event) => {
+        if (event.data?.type === "STATE_UPDATED" && event.data.payload) {
+          isApplyingCloudState = true;
+          state = { ...createDefaultState(), ...event.data.payload };
+          ensureTablesIntegrity();
+          renderAllViews();
+          isApplyingCloudState = false;
+        }
+      };
+    }
+  } catch (e) {}
+
+  try {
+    if (typeof firebase !== "undefined" && !firebase.apps.length) {
+      firebase.initializeApp(FIREBASE_CONFIG);
+    }
+    if (typeof firebase !== "undefined" && firebase.database) {
+      dbRef = firebase.database().ref(CLOUD_DOC_PATH);
+      dbRef.on("value", (snap) => {
+        const val = snap.val();
+        if (val && typeof val === "object") {
+          isApplyingCloudState = true;
+          state = {
+            ...createDefaultState(),
+            ...val,
+            tables: { ...createDefaultState().tables, ...(val.tables || {}) }
+          };
+          ensureTablesIntegrity();
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          } catch (e) {}
+          renderAllViews();
+          isApplyingCloudState = false;
+        }
+      });
+      if (statusEl) {
+        statusEl.textContent = state.lang === "en" ? "Cloud: Connected" : "السحابة: متصل";
+      }
+    } else if (statusEl) {
+      statusEl.textContent = state.lang === "en" ? "Local Mode" : "وضع محلي";
+    }
+  } catch (e) {
+    if (statusEl) {
+      statusEl.textContent = state.lang === "en" ? "Local Mode" : "وضع محلي";
+    }
+  }
+}
+
+function updateCloudIndicator() {
+  const statusEl = document.getElementById("cloudStatus");
+  if (!statusEl) return;
+  if (dbRef) {
+    statusEl.textContent = state.lang === "en" ? "Cloud: Connected" : "السحابة: متصل";
+  } else {
+    statusEl.textContent = state.lang === "en" ? "Local Mode" : "وضع محلي";
+  }
+}
+
+function applyLanguageDirection() {
+  const isEn = state.lang === "en";
+  document.documentElement.lang = isEn ? "en" : "ar";
+  document.documentElement.dir = isEn ? "ltr" : "rtl";
+  const langBtn = document.getElementById("langToggleBtn");
+  if (langBtn) {
+    langBtn.textContent = isEn ? "العربية" : "English";
+  }
+}
+
+function getCurrentTableCart() {
+  ensureTablesIntegrity();
+  return state.tables[activeTable] || [];
+}
+
+function getCartTotal() {
+  return getCurrentTableCart().reduce(
+    (sum, it) => sum + (Number(it.qty) || 1) * (Number(it.price) || 0),
+    0
+  );
+}
+
+function renderTablesBar() {
+  ensureTablesIntegrity();
+  const bar = document.getElementById("tablesBar");
+  if (!bar) return;
+  bar.innerHTML = "";
+  const isEn = state.lang === "en";
+
+  for (let i = 1; i <= 12; i++) {
+    const tKey = String(i);
+    const hasItems = (state.tables[tKey] || []).length > 0;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm";
+    btn.style.margin = "3px";
+    btn.style.background = tKey === activeTable ? "#22c55e" : hasItems ? "#eab308" : "#1e293b";
+    btn.style.color = tKey === activeTable || hasItems ? "#052e16" : "#f8fafc";
+    btn.textContent = isEn ? `T-${i}` : `طاولة ${i}`;
+    btn.addEventListener("click", () => {
+      activeTable = tKey;
+      paidCash = 0;
+      renderTablesBar();
+      renderCart();
+    });
+    bar.appendChild(btn);
+  }
+}
+
+function renderCategoriesBar() {
+  ensureTablesIntegrity();
+  const bar = document.getElementById("categoriesBar");
+  if (!bar) return;
+  bar.innerHTML = "";
+  const isEn = state.lang === "en";
+
+  state.categories.forEach((cat) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const isActive = activeCategory === cat.ar;
+    btn.className = "btn btn-sm";
+    btn.style.margin = "3px";
+    btn.style.background = isActive ? "#3b82f6" : "#1e293b";
+    btn.style.color = "#ffffff";
+    btn.textContent = isEn ? cat.en : cat.ar;
+    btn.addEventListener("click", () => {
+      activeCategory = cat.ar;
+      renderCategoriesBar();
+      renderItems();
+    });
+    bar.appendChild(btn);
+  });
+}
+
+function addItemToCart(item) {
+  ensureTablesIntegrity();
+  const cart = state.tables[activeTable];
+  const existing = cart.find((c) => c.id === item.id);
+  if (existing) {
+    existing.qty = (Number(existing.qty) || 1) + 1;
+  } else {
+    cart.push({
+      id: item.id,
+      ar: item.ar,
+      en: item.en,
+      price: Number(item.price) || 0,
+      qty: 1
+    });
+  }
+  saveState();
+  renderTablesBar();
+  renderCart();
+}
+
+function updateCartItemQty(index, delta) {
+  ensureTablesIntegrity();
+  const cart = state.tables[activeTable];
+  if (!cart[index]) return;
+  const nextQty = (Number(cart[index].qty) || 1) + delta;
+  if (nextQty <= 0) {
+    cart.splice(index, 1);
+  } else {
+    cart[index].qty = nextQty;
+  }
+  saveState();
+  renderTablesBar();
+  renderCart();
+}
+
+function renderItems() {
+  ensureTablesIntegrity();
+  const grid = document.getElementById("itemsGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  const isEn = state.lang === "en";
+
+  const filtered = state.items.filter(
+    (it) => !activeCategory || it.cat === activeCategory
+  );
+
+  filtered.forEach((item) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.style.cssText = `
+      display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start;
+      padding:10px; border-radius:10px; border:1px solid #334155; background:#111827;
+      color:#f8fafc; cursor:pointer; text-align:start; min-height:76px;
+    `;
+    card.innerHTML = `
+      <div style="font-weight:bold; font-size:14px;">${isEn ? item.en : item.ar}</div>
+      <div style="font-size:11px; color:#94a3b8;">${isEn ? item.ar : item.en}</div>
+      <div style="margin-top:6px; color:#22c55e; font-weight:bold; font-size:13px;">${Number(item.price).toFixed(2)} ${isEn ? "QAR" : "ر.ق"}</div>
+    `;
+    card.addEventListener("click", () => addItemToCart(item));
+    grid.appendChild(card);
+  });
+}
+
+function renderCart() {
+  const tbody = document.getElementById("cartTableBody");
+  const totalEl = document.getElementById("cartTotal");
+  const cart = getCurrentTableCart();
+  const total = getCartTotal();
+  const isEn = state.lang === "en";
+
+  if (totalEl) {
+    totalEl.textContent = `${total.toFixed(2)} ${isEn ? "QAR" : "ر.ق"}`;
+  }
+  if (!tbody) return;
+
+  tbody.innerHTML = "";
+  if (!cart.length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#94a3b8; padding:12px;">${
+      isEn ? "Table is empty" : "الطاولة فارغة"
+    }</td></tr>`;
+    return;
+  }
+
+  cart.forEach((it, idx) => {
+    const tr = document.createElement("tr");
+    const lineTotal = ((Number(it.qty) || 1) * (Number(it.price) || 0)).toFixed(2);
+    tr.innerHTML = `
+      <td>${isEn ? it.en : it.ar}</td>
+      <td>
+        <button type="button" class="btn btn-sm" data-dec="${idx}">-</button>
+        <span style="margin:0 6px; font-weight:bold;">${it.qty}</span>
+        <button type="button" class="btn btn-sm" data-inc="${idx}">+</button>
+      </td>
+      <td>${lineTotal}</td>
+      <td><button type="button" class="btn btn-red btn-sm" data-del="${idx}">×</button></td>
+    `;
+    tr.querySelector(`[data-dec="${idx}"]`)?.addEventListener("click", () => updateCartItemQty(idx, -1));
+    tr.querySelector(`[data-inc="${idx}"]`)?.addEventListener("click", () => updateCartItemQty(idx, 1));
+    tr.querySelector(`[data-del="${idx}"]`)?.addEventListener("click", () => {
+      cart.splice(idx, 1);
+      saveState();
+      renderTablesBar();
+      renderCart();
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+function attachLongPress(el, onLongPress, onClick) {
+  let timer = null;
+  let longPressed = false;
+
+  const start = () => {
+    longPressed = false;
+    timer = setTimeout(() => {
+      longPressed = true;
+      if (typeof onLongPress === "function") onLongPress();
+    }, 600);
+  };
+
+  const clear = () => {
+    if (timer) clearTimeout(timer);
+  };
+
+  el.addEventListener("mousedown", start);
+  el.addEventListener("touchstart", start, { passive: true });
+  el.addEventListener("mouseup", clear);
+  el.addEventListener("mouseleave", clear);
+  el.addEventListener("touchend", clear);
+  el.addEventListener("click", () => {
+    if (!longPressed && typeof onClick === "function") onClick();
+  });
+}
+
+function openEditCatModal(cat) {
+  const nextAr = prompt("تعديل الاسم بالعربي:", cat.ar);
+  if (nextAr === null) return;
+  const nextEn = prompt("Edit English name:", cat.en);
+  if (nextEn === null) return;
+
+  const oldAr = cat.ar;
+  cat.ar = nextAr.trim() || cat.ar;
+  cat.en = nextEn.trim() || cat.en;
+  state.items.forEach((it) => {
+    if (it.cat === oldAr) it.cat = cat.ar;
+  });
+  if (activeCategory === oldAr) activeCategory = cat.ar;
+
+  saveState();
+  renderCategoriesBar();
+  renderCategoriesPage();
+  renderItems();
+}
+
 function buildReceiptText(sale) {
   const lines = [
     "مطعم نجمة دمشق",
@@ -35,28 +802,34 @@ function printThermalReceiptBilingual(saleData = {}) {
   const rawItems = Array.isArray(saleData.items) ? saleData.items : [];
   const itemsCount = rawItems.length;
   const totalQty = rawItems.reduce((sum, item) => sum + (Number(item.qty) || 1), 0);
-  const grandTotal = typeof saleData.total === "number"
-    ? saleData.total
-    : rawItems.reduce((sum, item) => sum + ((Number(item.qty) || 1) * (Number(item.price) || 0)), 0);
+  const grandTotal =
+    typeof saleData.total === "number"
+      ? saleData.total
+      : rawItems.reduce(
+          (sum, item) => sum + (Number(item.qty) || 1) * (Number(item.price) || 0),
+          0
+        );
 
-  const rowsHtml = rawItems.map((item) => {
-    const qty = Number(item.qty) || 1;
-    const price = Number(item.price) || 0;
-    const lineTotal = (qty * price).toFixed(2);
-    const nameAr = item.ar || item.nameAr || item.name || "صنف";
-    const nameEn = item.en || item.nameEn || "";
+  const rowsHtml = rawItems
+    .map((item) => {
+      const qty = Number(item.qty) || 1;
+      const price = Number(item.price) || 0;
+      const lineTotal = (qty * price).toFixed(2);
+      const nameAr = item.ar || item.nameAr || item.name || "صنف";
+      const nameEn = item.en || item.nameEn || "";
 
-    return `
-      <tr>
-        <td class="col-qty">${qty}</td>
-        <td class="col-item">
-          <div class="ar">${nameAr}</div>
-          ${nameEn ? `<div class="en">${nameEn}</div>` : ""}
-        </td>
-        <td class="col-price">${lineTotal}</td>
-      </tr>
-    `;
-  }).join("");
+      return `
+        <tr>
+          <td class="col-qty">${qty}</td>
+          <td class="col-item">
+            <div class="ar">${nameAr}</div>
+            ${nameEn ? `<div class="en">${nameEn}</div>` : ""}
+          </td>
+          <td class="col-price">${lineTotal}</td>
+        </tr>
+      `;
+    })
+    .join("");
 
   const receiptHtml = `
     <!DOCTYPE html>
@@ -169,7 +942,11 @@ function printThermalReceiptBilingual(saleData = {}) {
       <div class="center sub-en">${branchEn}</div>
       <div class="center phones">هاتف / Tel: ${phones}</div>
 
-      ${saleData.id ? `<div class="center meta">#${saleData.id} | طاولة ${saleData.table || "-"} | ${saleData.time || ""}</div>` : ""}
+      ${
+        saleData.id
+          ? `<div class="center meta">#${saleData.id} | طاولة ${saleData.table || "-"} | ${saleData.time || ""}</div>`
+          : ""
+      }
 
       <div class="divider"></div>
 
@@ -243,7 +1020,7 @@ function completePayment(method) {
     return;
   }
   const total = getCartTotal();
-  const paid = method === "بطاقة" ? total : (paidCash >= total ? paidCash : total);
+  const paid = method === "بطاقة" ? total : paidCash >= total ? paidCash : total;
   const change = method === "بطاقة" ? 0 : Math.max(0, paid - total);
 
   const sale = {
@@ -274,13 +1051,14 @@ function completePayment(method) {
 function renderReports() {
   const summary = document.getElementById("dailySummary");
   const tbody = document.getElementById("salesTableBody");
-  const totalSales = state.sales.reduce((s, x) => s + x.total, 0);
+  if (!summary || !tbody) return;
+  const totalSales = state.sales.reduce((s, x) => s + (Number(x.total) || 0), 0);
   summary.innerHTML = `<p>عدد الفواتير: <strong>${state.sales.length}</strong> | إجمالي المبيعات: <strong style="color:#22c55e;">${totalSales.toFixed(2)} ر.ق</strong></p>`;
 
   tbody.innerHTML = "";
   state.sales.forEach((sale) => {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td>#${sale.id}</td><td>طاولة ${sale.table || "-"}</td><td>${sale.method}</td><td>${sale.total.toFixed(2)}</td><td>${sale.paid.toFixed(2)}</td><td>${sale.change.toFixed(2)}</td><td>${sale.time}</td>`;
+    tr.innerHTML = `<td>#${sale.id}</td><td>طاولة ${sale.table || "-"}</td><td>${sale.method}</td><td>${Number(sale.total).toFixed(2)}</td><td>${Number(sale.paid).toFixed(2)}</td><td>${Number(sale.change).toFixed(2)}</td><td>${sale.time}</td>`;
     const tdBtn = document.createElement("td");
     const btn = document.createElement("button");
     btn.type = "button";
@@ -313,12 +1091,13 @@ function renderChart() {
     return;
   }
 
-  const maxVal = Math.max(...recent.map((r) => r.total), 10);
+  const maxVal = Math.max(...recent.map((r) => Number(r.total) || 0), 10);
   const barWidth = 55;
   const gap = 22;
 
   recent.forEach((sale, i) => {
-    const barHeight = Math.max(10, (sale.total / maxVal) * 170);
+    const val = Number(sale.total) || 0;
+    const barHeight = Math.max(10, (val / maxVal) * 170);
     const x = 35 + i * (barWidth + gap);
     const y = 230 - barHeight;
 
@@ -327,7 +1106,7 @@ function renderChart() {
 
     ctx.fillStyle = "#fbbf24";
     ctx.font = "11px Tahoma";
-    ctx.fillText(sale.total.toFixed(0), x + 8, y - 6);
+    ctx.fillText(val.toFixed(0), x + 8, y - 6);
 
     ctx.fillStyle = "#cbd5e1";
     ctx.fillText(`#${String(sale.id).slice(-3)}`, x + 10, 248);
@@ -336,6 +1115,7 @@ function renderChart() {
 
 function renderHospitalities() {
   const tbody = document.getElementById("hospTableBody");
+  if (!tbody) return;
   tbody.innerHTML = "";
   state.hospitalities.forEach((h) => {
     const tr = document.createElement("tr");
@@ -346,6 +1126,7 @@ function renderHospitalities() {
 
 function renderCategoriesPage() {
   const ul = document.getElementById("catsList");
+  if (!ul) return;
   ul.innerHTML = "";
   state.categories.forEach((cat) => {
     const li = document.createElement("li");
@@ -357,3 +1138,127 @@ function renderCategoriesPage() {
     li.style.cursor = "pointer";
     li.textContent = `${cat.ar} — ${cat.en}`;
     attachLongPress(
+      li,
+      () => openEditCatModal(cat),
+      () => {
+        activeCategory = cat.ar;
+        renderCategoriesBar();
+        renderItems();
+        showPage("posPage");
+      }
+    );
+    ul.appendChild(li);
+  });
+}
+
+function renderAllViews() {
+  applyLanguageDirection();
+  updateCloudIndicator();
+  ensureLogoutButton();
+  renderTablesBar();
+  renderCategoriesBar();
+  renderItems();
+  renderCart();
+  renderReports();
+  renderChart();
+  renderHospitalities();
+  renderCategoriesPage();
+}
+
+function showPage(pageId) {
+  document.querySelectorAll(".page-section").forEach((sec) => {
+    sec.style.display = sec.id === pageId ? "block" : "none";
+  });
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.page === pageId);
+  });
+  if (pageId === "reportsPage") renderReports();
+  if (pageId === "chartPage") renderChart();
+  if (pageId === "hospPage") renderHospitalities();
+  if (pageId === "catsPage") renderCategoriesPage();
+}
+
+function bindEvents() {
+  if (document.body.dataset.posEventsBound === "1") return;
+  document.body.dataset.posEventsBound = "1";
+
+  document.getElementById("langToggleBtn")?.addEventListener("click", () => {
+    state.lang = state.lang === "en" ? "ar" : "en";
+    saveState();
+    renderAllViews();
+  });
+
+  document.getElementById("payCashBtn")?.addEventListener("click", () => completePayment("نقداً"));
+  document.getElementById("payCardBtn")?.addEventListener("click", () => completePayment("بطاقة"));
+
+  document.getElementById("reprintBtn")?.addEventListener("click", () => {
+    if (lastReceipt) {
+      printThermalReceiptBilingual(lastReceipt);
+    } else {
+      const cart = getCurrentTableCart();
+      if (!cart.length) {
+        alert("لا توجد فاتورة سابقة أو أصناف في الطاولة للطباعة.");
+        return;
+      }
+      printThermalReceiptBilingual({
+        table: activeTable,
+        items: cart,
+        total: getCartTotal(),
+        time: new Date().toLocaleString("ar-QA")
+      });
+    }
+  });
+
+  document.getElementById("printA4Btn")?.addEventListener("click", () => {
+    if (lastReceipt) {
+      printThermalReceiptBilingual(lastReceipt);
+      return;
+    }
+    const cart = getCurrentTableCart();
+    printThermalReceiptBilingual({
+      table: activeTable,
+      items: cart,
+      total: getCartTotal(),
+      time: new Date().toLocaleString("ar-QA")
+    });
+  });
+
+  document.getElementById("clearTableBtn")?.addEventListener("click", () => {
+    ensureTablesIntegrity();
+    state.tables[activeTable] = [];
+    paidCash = 0;
+    saveState();
+    renderTablesBar();
+    renderCart();
+  });
+
+  document.querySelectorAll("[data-page]").forEach((btn) => {
+    btn.addEventListener("click", () => showPage(btn.dataset.page));
+  });
+}
+
+function startPosApp() {
+  initCloudSync();
+  renderAllViews();
+  bindEvents();
+  showPage("posPage");
+}
+
+function initApp() {
+  const savedUser = getSavedSessionUser();
+  if (!savedUser) {
+    showLoginScreen();
+    return;
+  }
+  currentUser = savedUser;
+  if (savedUser.role === "waiter" || savedUser.role === "cashier") {
+    roleMode = savedUser.role;
+  }
+  startPosApp();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
+}
