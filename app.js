@@ -1064,3 +1064,27 @@ function bootApp() {
 
 if (sessionStorage.getItem(AUTH_KEY)) bootApp();
 else showLogin();
+if (sessionStorage.getItem(AUTH_KEY)) bootApp();
+else showLogin();
+
+// ==========================================
+// ترويسة الطابعة الحرارية — مطعم نجمة دمشق
+// ==========================================
+const RECEIPT_HEADER = {
+  star: "★",
+  brand: "مطعم نجمة دمشق",
+  branch: "فرع المنتزه",
+  phones: "هاتف 44255336-44355227",
+  welcomeAr: "أهلاً وسهلاً .. تشرفتا بزيارتكم",
+  welcomeEn: "Welcome .. Honored by Your Visit"
+};
+
+function getReceiptHeaderLines() {
+  return [
+    "          " + RECEIPT_HEADER.star,
+    "    " + RECEIPT_HEADER.brand,
+    "      " + RECEIPT_HEADER.branch,
+    RECEIPT_HEADER.phones,
+    "--------------------------------"
+  ];
+}
