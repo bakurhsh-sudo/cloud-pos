@@ -1,6 +1,19 @@
 const STORAGE_KEY = "najmat_dimashq_montazah_pos_v2";
 const BACKUP_EMAIL = "bakur.hsh@gmail.com";
 const SYNC_CHANNEL_NAME = "najmat_dimashq_pos_sync_v1";
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyD4GXzWUQwN1Uhi9b6aJTZ6SKE6IBQGggA",
+  authDomain: "dmascus-star-resturant.firebaseapp.com",
+  databaseURL: "https://dmascus-star-resturant-default-rtdb.firebaseio.com",
+  projectId: "dmascus-star-resturant",
+  storageBucket: "dmascus-star-resturant.firebasestorage.app",
+  messagingSenderId: "432431245852",
+  appId: "1:432431245852:web:cd2f6609c066a67f430dd9"
+};
+
+const CLOUD_DOC_PATH = "najmat_dimashq_montazah/pos_state";
+let dbRef = null;
+let isApplyingCloudState = false;
 
 const DEFAULT_CATEGORIES = [
   { ar: "المقبلات", en: "Appetizers" },
@@ -1174,3 +1187,71 @@ renderCategoriesPage();
 renderExpenses();
 renderDiagnostics();
 bindEvents();
+function initCloudDatabase() {
+  try {
+    if (
+      typeof firebase !== "undefined" &&
+      FIREBASE_CONFIG.apiKey &&
+      FIREBASE_CONFIG.databaseURL
+    ) {
+      if (!firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      dbRef = firebase.database().ref(CLOUD_DOC_PATH);
+
+      const dot = document.getElementById("cloudDot");
+      const text = document.getElementById("cloudText");
+      if (dot && text) {
+        dot.classList.add("online");
+        text.textContent = state.lang === "en" ? "Cloud DB Connected" : "متصل بالسحابة (Firebase)";
+      }
+
+      dbRef.on("value", (snapshot) => {
+        const cloudData = snapshot.val();
+        if (!cloudData || !cloudData.state) return;
+
+        isApplyingCloudState = true;
+        state = {
+          ...state,
+          ...cloudData.state,
+          categories: normalizeCategories(cloudData.state.categories || state.categories),
+          items: Array.isArray(cloudData.state.items) ? cloudData.state.items : state.items,
+          tables: cloudData.state.tables || state.tables,
+          sales: Array.isArray(cloudData.state.sales) ? cloudData.state.sales : state.sales,
+          expenses: Array.isArray(cloudData.state.expenses) ? cloudData.state.expenses : state.expenses,
+          hospitalities: Array.isArray(cloudData.state.hospitalities) ? cloudData.state.hospitalities : state.hospitalities
+        };
+        ensureTablesIntegrity();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+        if (cloudData.waiterSentTable && roleMode === "cashier") {
+          activeTable = String(cloudData.waiterSentTable);
+        }
+
+        renderTablesBar();
+        renderCategoriesBar();
+        renderItems();
+        renderCart();
+        renderReports();
+        renderExpenses();
+        renderHospitalities();
+        isApplyingCloudState = false;
+      });
+    }
+  } catch (err) {
+    console.warn("Cloud init skipped, using local mode:", err);
+  }
+}
+
+const _origBroadcastSync = typeof broadcastSync === "function" ? broadcastSync : function () {};
+broadcastSync = function (payload = {}) {
+  _origBroadcastSync(payload);
+  if (isApplyingCloudState || !dbRef || !navigator.onLine) return;
+  dbRef.set({
+    state,
+    waiterSentTable: payload.waiterSentTable || null,
+    updatedAt: Date.now()
+  }).catch(() => {});
+};
+
+initCloudDatabase();
