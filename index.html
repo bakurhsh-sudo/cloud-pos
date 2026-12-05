@@ -6,12 +6,12 @@
   <title>مطعم نجمة دمشق — فرع المنتزه</title>
   <style>
     :root {
-      --bg-main: #070b14;
+      --bg-main: #f3f4f6;
       --bg-card: #111827;
       --bg-soft: #0f172a;
       --border: #1e293b;
       --border-light: #334155;
-      --text: #f8fafc;
+      --text: #111827;
       --muted: #94a3b8;
       --gold: #fbbf24;
       --green: #22c55e;
@@ -32,7 +32,7 @@
       transition: all 0.15s ease;
     }
     button:hover {
-      filter: brightness(1.08);
+      filter: brightness(1.06);
     }
     button:active {
       transform: scale(0.98);
@@ -51,14 +51,15 @@
       height: 6px;
     }
     ::-webkit-scrollbar-thumb {
-      background: #334155;
+      background: #94a3b8;
       border-radius: 999px;
     }
   </style>
 </head>
 <body>
+  <div id="app"></div>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="./app.js"></script>
+  <script src="./app.js?v=3"></script>
 </body>
 </html>
