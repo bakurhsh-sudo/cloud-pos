@@ -1,115 +1,399 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" id="htmlRoot">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نجمة دمشق - فرع المنتزه POS</title>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --panel: #111827; --text: #f8fafc; --muted: #94a3b8; --gold: #fbbf24; --green: #22c55e; --blue: #3b82f6; --red: #ef4444; }
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --panel: #111827;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --gold: #fbbf24;
+      --green: #22c55e;
+      --blue: #3b82f6;
+      --red: #ef4444;
+      --border: #334155;
+    }
     * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; user-select: none; }
     input, textarea, select { user-select: text; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
-    .topbar { background: var(--panel); padding: 10px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+    body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+
+    .topbar {
+      background: var(--panel);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
     .brand h1 { margin: 0; font-size: 18px; color: var(--gold); }
     .brand small { color: var(--muted); font-size: 12px; display: block; }
     .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .cloud-status { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 20px; background: #1e293b; font-size: 12px; border: 1px solid #334155; }
+
+    .cloud-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 20px;
+      background: var(--card);
+      font-size: 12px;
+      border: 1px solid var(--border);
+    }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
     .dot.online { background: var(--green); box-shadow: 0 0 10px var(--green); }
-    .nav-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; background: #172033; border-bottom: 1px solid #334155; }
-    .tab-btn { background: #1e293b; color: var(--text); border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: bold; }
+
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 12px;
+      background: #172033;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: bold;
+    }
     .tab-btn.active { background: var(--gold); color: #0f172a; border-color: var(--gold); }
-    .page-section { display: none; }
-    .page-section.active { display: block; }
-    .main-layout { display: grid; grid-template-columns: 3fr 1fr; gap: 12px; padding: 12px; min-height: calc(100vh - 125px); }
-    .page-section.active.main-layout { display: grid; }
-    @media (max-width: 900px) { .main-layout, .page-section.active.main-layout { grid-template-columns: 1fr; } }
-    .cats-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-    .cat-btn { background: var(--card); color: var(--text); border: 1px solid #334155; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: bold; }
-    .cat-btn.active { background: var(--green); color: #052e16; border-color: var(--green); }
-    .add-form { background: var(--card); padding: 10px; border-radius: 10px; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-    .add-form input, .add-form select { padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; flex: 1; min-width: 120px; }
-    .btn { padding: 8px 12px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; font-size: 13px; }
+
+    .btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 6px; }
     .btn-gold { background: var(--gold); color: #0f172a; }
     .btn-green { background: var(--green); color: #052e16; }
     .btn-blue { background: var(--blue); color: #fff; }
     .btn-red { background: var(--red); color: #fff; }
+    .btn-dark { background: #334155; color: #f8fafc; }
+
+    .main-layout {
+      display: grid;
+      grid-template-columns: 3fr 1.15fr;
+      gap: 12px;
+      padding: 12px;
+      min-height: calc(100vh - 120px);
+    }
+    @media (max-width: 960px) { .main-layout { grid-template-columns: 1fr; } }
+
+    .tables-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+      padding: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      align-items: center;
+    }
+    .table-chip {
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      position: relative;
+    }
+    .table-chip.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .table-chip.has-order { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+
+    .cats-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .cat-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .cat-btn.active { background: var(--green); color: #052e16; border-color: var(--green); }
+
+    .add-form {
+      background: var(--card);
+      padding: 10px;
+      border-radius: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+    }
+    .add-form input, .add-form select {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: var(--bg);
+      color: #fff;
+      flex: 1;
+      min-width: 120px;
+    }
+
     .items-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; }
-    .item-card { background: var(--card); border: 1px solid #334155; border-radius: 10px; padding: 10px; text-align: center; cursor: pointer; }
-    .item-ar { font-weight: bold; font-size: 14px; margin-bottom: 3px; }
-    .item-en { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .item-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.08s ease, border-color 0.12s ease;
+    }
+    .item-card:hover { border-color: var(--gold); }
+    .item-card:active { transform: scale(0.98); }
+    .item-main { font-weight: bold; font-size: 14px; margin-bottom: 3px; }
+    .item-sub { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
     .item-price { font-weight: bold; font-size: 15px; color: var(--gold); }
     .item-price.alt-green { color: var(--green); }
-    .invoice-panel { background: var(--card); border: 1px solid #334155; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
-    .invoice-lines { max-height: 240px; overflow-y: auto; border-top: 1px solid #334155; border-bottom: 1px solid #334155; padding: 8px 0; }
-    .line-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px dashed #334155; font-size: 13px; }
-    .total-row { display: flex; justify-content: space-between; font-size: 18px; font-weight: bold; color: var(--gold); padding: 6px 0; }
+
+    .invoice-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      height: fit-content;
+    }
+    .invoice-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .invoice-lines {
+      max-height: 250px;
+      overflow-y: auto;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 0;
+      margin-top: 6px;
+    }
+    .line-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 13px;
+    }
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 18px;
+      font-weight: bold;
+      color: var(--gold);
+      padding: 6px 0;
+    }
     .sub-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding: 3px 0; }
     .cash-notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0; }
     .pay-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
-    .secondary-view { background: var(--card); border: 1px solid #334155; border-radius: 12px; padding: 12px; margin: 12px; }
+
+    /* النوافذ المنبثقة العائمة */
+    .floating-win {
+      position: fixed;
+      top: 85px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(760px, 94vw);
+      max-height: 82vh;
+      background: var(--card);
+      border: 2px solid var(--gold);
+      border-radius: 12px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      z-index: 500;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .floating-win.open { display: flex; }
+    .floating-win.maximized {
+      top: 8px !important;
+      left: 8px !important;
+      transform: none !important;
+      width: calc(100vw - 16px) !important;
+      height: calc(100vh - 16px) !important;
+      max-height: none !important;
+    }
+    .floating-win.minimized .win-body { display: none; }
+    .floating-win.minimized { height: auto !important; max-height: none !important; width: min(360px, 92vw); }
+
+    .win-header {
+      background: var(--panel);
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      cursor: grab;
+      touch-action: none;
+    }
+    .win-header:active { cursor: grabbing; }
+    .win-title { font-weight: bold; font-size: 14px; color: var(--gold); }
+    .win-controls { display: flex; gap: 6px; align-items: center; }
+    .win-ctrl-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #f8fafc;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .win-ctrl-btn.close { background: var(--red); border-color: var(--red); }
+    .win-body { padding: 14px; overflow-y: auto; flex: 1; }
+
+    .minimized-dock {
+      position: fixed;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      z-index: 600;
+      pointer-events: none;
+    }
+    .minimized-dock > * { pointer-events: auto; }
+
     table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
-    th, td { border: 1px solid #334155; padding: 8px; text-align: center; }
-    th { background: #111827; color: var(--gold); }
-    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); align-items: center; justify-content: center; padding: 12px; z-index: 999; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: center; }
+    th { background: var(--panel); color: var(--gold); }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      z-index: 999;
+    }
     .modal-backdrop.show { display: flex; }
-    .modal-box { background: var(--card); border: 1px solid #475569; border-radius: 12px; padding: 14px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 8px; }
-    .modal-box input { padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; }
+    .modal-box {
+      background: var(--card);
+      border: 1px solid #475569;
+      border-radius: 12px;
+      padding: 14px;
+      width: 100%;
+      max-width: 380px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .modal-box input, .modal-box select {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: var(--bg);
+      color: #fff;
+    }
+    .diag-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      color: #cbd5e1;
+      margin-top: 8px;
+    }
+    .hint-text { font-size: 12px; color: var(--muted); margin-top: 4px; }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <h1>نجمة دمشق - فرع المنتزه POS</h1>
-      <small>هاتف: 44355226 - 44355227</small>
+      <h1 id="storeTitle">نجمة دمشق - فرع المنتزه POS</h1>
+      <small id="storeContacts">هاتف: 44355226 - 44355227</small>
     </div>
     <div class="top-actions">
       <div class="cloud-status">
         <span class="dot" id="cloudDot"></span>
         <span id="cloudText">جاري الفحص...</span>
       </div>
-      <button class="btn btn-gold" id="backupBtn" type="button">نسخة احتياطية</button>
+      <select id="roleModeSelect" style="padding:7px 10px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-weight:bold;">
+        <option value="cashier">كاشير رئيسي (مدير)</option>
+        <option value="waiter">ويتر طاولات</option>
+      </select>
+      <button class="btn btn-gold" id="langToggleBtn" type="button">AR / EN</button>
+      <button class="btn btn-green" id="backupBtn" type="button">نسخة احتياطية</button>
       <button class="btn btn-blue" id="printA4Btn" type="button">طباعة A4</button>
     </div>
   </header>
 
   <nav class="nav-tabs" id="navTabs">
-    <button class="tab-btn active" data-tab="posTab" type="button">الكاشير</button>
-    <button class="tab-btn" data-tab="expensesTab" type="button">المصروفات</button>
-    <button class="tab-btn" data-tab="reportsTab" type="button">التقارير</button>
-    <button class="tab-btn" data-tab="chartTab" type="button">الرسم البياني</button>
-    <button class="tab-btn" data-tab="managerTab" type="button">الضيافة</button>
-    <button class="tab-btn" data-tab="categoriesTab" type="button">الأقسام</button>
+    <button class="tab-btn active" data-open-win="pos" id="navPosBtn" type="button">الكاشير والطاولات</button>
+    <button class="tab-btn" data-open-win="expensesWin" id="navExpensesBtn" type="button">المصروفات</button>
+    <button class="tab-btn" data-open-win="reportsWin" id="navReportsBtn" type="button">التقارير</button>
+    <button class="tab-btn" data-open-win="chartWin" id="navChartBtn" type="button">الرسم البياني</button>
+    <button class="tab-btn" data-open-win="managerWin" id="navHospBtn" type="button">الضيافة</button>
+    <button class="tab-btn" data-open-win="categoriesWin" id="navCatsBtn" type="button">الأقسام</button>
+    <button class="tab-btn" data-open-win="settingsWin" id="navSettingsBtn" type="button">الإعدادات</button>
   </nav>
 
-  <main class="main-layout page-section active" id="posTab">
+  <main class="main-layout" id="posMain">
     <section>
+      <div class="tables-bar" id="tablesBar"></div>
       <div class="cats-bar" id="catsBar"></div>
-      <div class="add-form">
+      <div class="hint-text" id="longPressHint">نصيحة: اضغط مطولاً على أي قسم أو صنف لتعديل الاسم أو السعر أو القسم.</div>
+
+      <div class="add-form" id="addItemBox">
         <input type="text" id="itemNameAr" placeholder="اسم الصنف (عربي)" />
         <input type="text" id="itemNameEn" placeholder="Item Name (EN)" />
         <input type="number" step="0.01" id="itemPrice" placeholder="السعر (ر.ق)" />
         <button class="btn btn-green" id="addItemBtn" type="button">إضافة صنف</button>
       </div>
+
       <div class="items-grid" id="itemsGrid"></div>
     </section>
 
     <aside class="invoice-panel">
       <div>
-        <h3>الفاتورة الحالية</h3>
+        <div class="invoice-header">
+          <h3 id="invoiceTitle" style="margin:0;">الفاتورة الحالية</h3>
+          <span id="activeTableBadge" style="background:#334155;padding:4px 8px;border-radius:6px;font-size:12px;color:#fbbf24;font-weight:bold;">طاولة 1</span>
+        </div>
         <div class="invoice-lines" id="invoiceLines"></div>
       </div>
-      <div>
+
+      <div id="cashierPaySection">
         <div class="sub-row">
-          <span>المدفوع نقداً:</span>
+          <span id="paidLabel">المدفوع نقداً:</span>
           <span><strong id="paidAmount">0.00</strong> ر.ق</span>
         </div>
         <div class="sub-row">
-          <span>الباقي:</span>
+          <span id="changeLabel">الباقي:</span>
           <span><strong id="changeAmount">0.00</strong> ر.ق</span>
         </div>
         <div class="total-row">
-          <span>الإجمالي:</span>
+          <span id="totalLabel">الإجمالي:</span>
           <span id="invoiceTotal">0.00 ر.ق</span>
         </div>
         <div class="cash-notes">
@@ -124,101 +408,230 @@
         </div>
         <div class="pay-actions">
           <button class="btn btn-gold" id="reprintBtn" type="button">إعادة طباعة</button>
+          <button class="btn btn-red" id="clearTableBtn" type="button">تفريغ الطاولة</button>
         </div>
+      </div>
+
+      <div id="waiterSendSection" style="display:none;">
+        <div class="total-row">
+          <span id="waiterTotalLabel">مجموع الطاولة:</span>
+          <span id="waiterTotalVal">0.00 ر.ق</span>
+        </div>
+        <button class="btn btn-green" id="sendWaiterOrderBtn" type="button" style="width:100%;">إرسال ومزامنة الطلب للكاشير</button>
+        <div id="waiterSyncMsg" class="hint-text"></div>
       </div>
     </aside>
   </main>
 
-  <section class="secondary-view page-section" id="expensesTab">
-    <h3>المصروفات والمشتريات</h3>
-    <div class="add-form">
-      <input type="text" id="companyName" placeholder="اسم الشركة / المورد" />
-      <input type="text" id="companyInvNo" placeholder="رقم الفاتورة" />
-      <input type="number" step="0.01" id="companyAmount" placeholder="المبلغ (ر.ق)" />
-      <button class="btn btn-gold" id="addExpenseBtn" type="button">تسجيل مصروف</button>
+  <!-- نافذة المصروفات المنبثقة -->
+  <div class="floating-win" id="expensesWin" data-win="expensesWin">
+    <div class="win-header">
+      <span class="win-title">المصروفات والمشتريات</span>
+      <div class="win-controls">
+        <button class="win-ctrl-btn" data-act="min" type="button">—</button>
+        <button class="win-ctrl-btn" data-act="max" type="button">□</button>
+        <button class="win-ctrl-btn close" data-act="close" type="button">✕</button>
+      </div>
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th>الشركة</th>
-          <th>رقم الفاتورة</th>
-          <th>المبلغ</th>
-          <th>التاريخ</th>
-        </tr>
-      </thead>
-      <tbody id="expensesTableBody"></tbody>
-    </table>
-  </section>
-
-  <section class="secondary-view page-section" id="reportsTab">
-    <h3>تقارير المبيعات</h3>
-    <div id="dailySummary"></div>
-    <table>
-      <thead>
-        <tr>
-          <th>رقم الفاتورة</th>
-          <th>الطريقة</th>
-          <th>الإجمالي</th>
-          <th>المدفوع</th>
-          <th>الباقي</th>
-          <th>الوقت</th>
-          <th>إجراء</th>
-        </tr>
-      </thead>
-      <tbody id="salesTableBody"></tbody>
-    </table>
-  </section>
-
-  <section class="secondary-view page-section" id="chartTab">
-    <h3>الرسم البياني للمبيعات</h3>
-    <canvas id="salesCanvas" width="600" height="260"></canvas>
-  </section>
-
-  <section class="secondary-view page-section" id="managerTab">
-    <h3>سجل الضيافة</h3>
-    <div class="add-form">
-      <input type="text" id="staffName" placeholder="الاسم" />
-      <select id="staffRole">
-        <option value="إدارة">إدارة</option>
-        <option value="موظف">موظف</option>
-        <option value="ضيف">ضيف</option>
-      </select>
-      <input type="number" step="0.01" id="hospAmount" placeholder="القيمة (ر.ق)" />
-      <input type="text" id="hospNote" placeholder="ملاحظة" />
-      <button class="btn btn-green" id="addHospBtn" type="button">إضافة ضيافة</button>
+    <div class="win-body">
+      <div class="add-form">
+        <input type="text" id="companyName" placeholder="اسم الشركة / المورد" />
+        <input type="text" id="companyInvNo" placeholder="رقم الفاتورة" />
+        <input type="number" step="0.01" id="companyAmount" placeholder="المبلغ (ر.ق)" />
+        <button class="btn btn-gold" id="addExpenseBtn" type="button">تسجيل مصروف</button>
+        <button class="btn btn-blue" id="printExpensesA4Btn" type="button">طباعة مصروفات A4</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>الشركة</th>
+            <th>رقم الفاتورة</th>
+            <th>المبلغ</th>
+            <th>التاريخ</th>
+          </tr>
+        </thead>
+        <tbody id="expensesTableBody"></tbody>
+      </table>
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th>الاسم</th>
-          <th>الصفة</th>
-          <th>القيمة</th>
-          <th>ملاحظة</th>
-          <th>الوقت</th>
-        </tr>
-      </thead>
-      <tbody id="hospTableBody"></tbody>
-    </table>
-  </section>
+  </div>
 
-  <section class="secondary-view page-section" id="categoriesTab">
-    <h3>إدارة الأقسام</h3>
-    <div class="add-form">
-      <input type="text" id="newCatName" placeholder="اسم القسم الجديد" />
-      <button class="btn btn-green" id="addCatBtn" type="button">إضافة قسم</button>
+  <!-- نافذة التقارير المنبثقة -->
+  <div class="floating-win" id="reportsWin" data-win="reportsWin">
+    <div class="win-header">
+      <span class="win-title">تقارير المبيعات</span>
+      <div class="win-controls">
+        <button class="win-ctrl-btn" data-act="min" type="button">—</button>
+        <button class="win-ctrl-btn" data-act="max" type="button">□</button>
+        <button class="win-ctrl-btn close" data-act="close" type="button">✕</button>
+      </div>
     </div>
-    <ul id="catsList"></ul>
-  </section>
+    <div class="win-body">
+      <div id="dailySummary"></div>
+      <table>
+        <thead>
+          <tr>
+            <th>رقم الفاتورة</th>
+            <th>الطاولة</th>
+            <th>الطريقة</th>
+            <th>الإجمالي</th>
+            <th>المدفوع</th>
+            <th>الباقي</th>
+            <th>الوقت</th>
+            <th>إجراء</th>
+          </tr>
+        </thead>
+        <tbody id="salesTableBody"></tbody>
+      </table>
+    </div>
+  </div>
 
-  <div class="modal-backdrop" id="editModal">
+  <!-- نافذة الرسم البياني المنبثقة -->
+  <div class="floating-win" id="chartWin" data-win="chartWin">
+    <div class="win-header">
+      <span class="win-title">الرسم البياني للمبيعات</span>
+      <div class="win-controls">
+        <button class="win-ctrl-btn" data-act="min" type="button">—</button>
+        <button class="win-ctrl-btn" data-act="max" type="button">□</button>
+        <button class="win-ctrl-btn close" data-act="close" type="button">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <canvas id="salesCanvas" width="660" height="280" style="max-width:100%;"></canvas>
+    </div>
+  </div>
+
+  <!-- نافذة الضيافة المنبثقة -->
+  <div class="floating-win" id="managerWin" data-win="managerWin">
+    <div class="win-header">
+      <span class="win-title">سجل الضيافة</span>
+      <div class="win-controls">
+        <button class="win-ctrl-btn" data-act="min" type="button">—</button>
+        <button class="win-ctrl-btn" data-act="max" type="button">□</button>
+        <button class="win-ctrl-btn close" data-act="close" type="button">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="add-form">
+        <input type="text" id="staffName" placeholder="الاسم" />
+        <select id="staffRole">
+          <option value="إدارة">إدارة</option>
+          <option value="موظف">موظف</option>
+          <option value="ضيف">ضيف</option>
+        </select>
+        <input type="number" step="0.01" id="hospAmount" placeholder="القيمة (ر.ق)" />
+        <input type="text" id="hospNote" placeholder="ملاحظة" />
+        <button class="btn btn-green" id="addHospBtn" type="button">إضافة ضيافة</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>الاسم</th>
+            <th>الصفة</th>
+            <th>القيمة</th>
+            <th>ملاحظة</th>
+            <th>الوقت</th>
+          </tr>
+        </thead>
+        <tbody id="hospTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- نافذة الأقسام المنبثقة -->
+  <div class="floating-win" id="categoriesWin" data-win="categoriesWin">
+    <div class="win-header">
+      <span class="win-title">إدارة الأقسام / الخانات</span>
+      <div class="win-controls">
+        <button class="win-ctrl-btn" data-act="min" type="button">—</button>
+        <button class="win-ctrl-btn" data-act="max" type="button">□</button>
+        <button class="win-ctrl-btn close" data-act="close" type="button">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="add-form">
+        <input type="text" id="newCatAr" placeholder="اسم القسم (عربي)" />
+        <input type="text" id="newCatEn" placeholder="Category (EN)" />
+        <button class="btn btn-green" id="addCatBtn" type="button">إضافة قسم</button>
+      </div>
+      <div class="hint-text">اضغط مطولاً على أي قسم في شريط الأقسام أو القائمة لتعديله أو حذفه.</div>
+      <ul id="catsList" style="list-style:none;padding:0;margin-top:10px;"></ul>
+    </div>
+  </div>
+
+  <!-- نافذة الإعدادات وإصلاح الأخطاء -->
+  <div class="floating-win" id="settingsWin" data-win="settingsWin">
+    <div class="win-header">
+      <span class="win-title">الإعدادات واستضافة الويتر وإصلاح الأخطاء</span>
+      <div class="win-controls">
+        <button class="win-ctrl-btn" data-act="min" type="button">—</button>
+        <button class="win-ctrl-btn" data-act="max" type="button">□</button>
+        <button class="win-ctrl-btn close" data-act="close" type="button">✕</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="add-form">
+        <label style="width:100%;font-weight:bold;color:var(--gold);">إعدادات الطاولات واستضافة الويتر</label>
+        <input type="number" min="1" max="100" id="tablesCountInput" placeholder="عدد الطاولات" />
+        <input type="text" id="hostPinInput" placeholder="رمز استضافة الويتر (مثلاً 1234)" />
+        <select id="waiterHostingEnabled">
+          <option value="true">استضافة الويتر مفعّلة</option>
+          <option value="false">استضافة الويتر متوقفة</option>
+        </select>
+        <button class="btn btn-green" id="saveSettingsBtn" type="button">حفظ الإعدادات</button>
+      </div>
+
+      <div class="add-form">
+        <label style="width:100%;font-weight:bold;color:var(--gold);">أدوات إصلاح الأخطاء والنسخ الاحتياطي</label>
+        <button class="btn btn-blue" id="repairDataBtn" type="button">فحص وإصلاح البيانات التالفة</button>
+        <button class="btn btn-gold" id="restoreDefaultsBtn" type="button">استعادة الأصناف والأقسام الافتراضية</button>
+        <button class="btn btn-red" id="clearAllDataBtn" type="button">مسح كل البيانات المحلية</button>
+      </div>
+
+      <div class="diag-box" id="diagnosticsOutput"></div>
+    </div>
+  </div>
+
+  <div class="minimized-dock" id="minimizedDock"></div>
+
+  <!-- نافذة تعديل الصنف بالضغط المستمر -->
+  <div class="modal-backdrop" id="editItemModal">
     <div class="modal-box">
-      <h3>تعديل الصنف</h3>
-      <input type="text" id="editAr" placeholder="الاسم بالعربي" />
-      <input type="text" id="editEn" placeholder="Name in English" />
-      <input type="number" step="0.01" id="editPrice" placeholder="السعر (ر.ق)" />
+      <h3 style="margin:0;">تعديل الصنف</h3>
+      <input type="text" id="editItemAr" placeholder="الاسم بالعربي" />
+      <input type="text" id="editItemEn" placeholder="Name in English" />
+      <input type="number" step="0.01" id="editItemPrice" placeholder="السعر (ر.ق)" />
+      <select id="editItemCat"></select>
       <div class="pay-actions">
-        <button class="btn btn-green" id="saveEditBtn" type="button">حفظ</button>
-        <button class="btn btn-red" id="cancelEditBtn" type="button">إلغاء</button>
+        <button class="btn btn-green" id="saveEditItemBtn" type="button">حفظ</button>
+        <button class="btn btn-red" id="deleteEditItemBtn" type="button">حذف الصنف</button>
+      </div>
+      <button class="btn btn-dark" id="cancelEditItemBtn" type="button">إلغاء</button>
+    </div>
+  </div>
+
+  <!-- نافذة تعديل القسم بالضغط المستمر -->
+  <div class="modal-backdrop" id="editCatModal">
+    <div class="modal-box">
+      <h3 style="margin:0;">تعديل القسم / الخانة</h3>
+      <input type="text" id="editCatAr" placeholder="اسم القسم بالعربي" />
+      <input type="text" id="editCatEn" placeholder="Category in English" />
+      <div class="pay-actions">
+        <button class="btn btn-green" id="saveEditCatBtn" type="button">حفظ</button>
+        <button class="btn btn-red" id="deleteEditCatBtn" type="button">حذف القسم</button>
+      </div>
+      <button class="btn btn-dark" id="cancelEditCatBtn" type="button">إلغاء</button>
+    </div>
+  </div>
+
+  <!-- نافذة التحقق من رمز الويتر -->
+  <div class="modal-backdrop" id="waiterAuthModal">
+    <div class="modal-box">
+      <h3 style="margin:0;">دخول وضع الويتر</h3>
+      <p class="hint-text" style="margin:0;">أدخل رمز الاستضافة المعتمد من مدير الكاشير للطلب للطاولات فقط.</p>
+      <input type="password" id="waiterCodeInput" placeholder="رمز الاستضافة" />
+      <div class="pay-actions">
+        <button class="btn btn-green" id="confirmWaiterCodeBtn" type="button">تأكيد الدخول</button>
+        <button class="btn btn-red" id="cancelWaiterCodeBtn" type="button">إلغاء</button>
       </div>
     </div>
   </div>
