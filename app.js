@@ -25,15 +25,15 @@
 
   const RECEIPT_META = {
     star: "★",
-    brandAr: "نجمة دمشق",
-    brandEn: "DAMASCUS STAR",
+    brandAr: "مطعم نجمة دمشق",
+    brandEn: "NAJMAT DIMASHQ RESTAURANT",
     branchAr: "فرع المنتزه",
     branchEn: "Al Muntazah Branch",
     phones: "هاتف 44255336-44355227",
     currencyAr: "ر.ق",
     currencyEn: "QAR",
-    welcomeAr: "اهلا وسهلا بكم",
-    welcomeEn: "Welcome"
+    welcomeAr: "أهلاً وسهلاً .. تشرفتا بزيارتكم",
+    welcomeEn: "Welcome .. Honored by Your Visit"
   };
 
   const DEFAULT_CATEGORIES = [
@@ -378,7 +378,7 @@
   }
 
   // =====================================================================
-  // طباعة الفاتورة عبر Rawbt بالتصميم المطلوب (صورة + احتياطي نصي)
+  // طباعة الفاتورة عبر Rawbt بالترويسة الكاملة والجدول
   // =====================================================================
 
   function formatReceiptDateTime(iso) {
@@ -462,7 +462,7 @@
       };
     });
 
-    const totalHeight = 430 + itemsHeight;
+    const totalHeight = 490 + itemsHeight;
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = totalHeight;
@@ -472,16 +472,29 @@
     ctx.fillRect(0, 0, width, totalHeight);
     ctx.fillStyle = "#111111";
 
-    let y = 36;
+    let y = 34;
 
+    // الترويسة الكاملة
     ctx.textAlign = "center";
+    ctx.font = "bold 20px Tahoma, Arial, sans-serif";
+    ctx.fillText(RECEIPT_META.star, width / 2, y);
+    y += 26;
+
     ctx.font = "bold 28px Tahoma, Arial, sans-serif";
     ctx.fillText(RECEIPT_META.brandAr, width / 2, y);
-    y += 26;
+    y += 24;
 
     ctx.font = "bold 18px Tahoma, Arial, sans-serif";
     ctx.fillText(RECEIPT_META.brandEn, width / 2, y);
-    y += 18;
+    y += 22;
+
+    ctx.font = "bold 17px Tahoma, Arial, sans-serif";
+    ctx.fillText(`${RECEIPT_META.branchAr} - ${RECEIPT_META.branchEn}`, width / 2, y);
+    y += 22;
+
+    ctx.font = "bold 16px Tahoma, Arial, sans-serif";
+    ctx.fillText(RECEIPT_META.phones, width / 2, y);
+    y += 16;
 
     const drawDashed = (yy) => {
       ctx.save();
@@ -642,6 +655,8 @@
     const lines = [
       RECEIPT_META.brandAr,
       RECEIPT_META.brandEn,
+      `${RECEIPT_META.branchAr} - ${RECEIPT_META.branchEn}`,
+      RECEIPT_META.phones,
       "--------------------------------",
       "Invoice: " + order.id,
       "Date: " + dateStr + "  Time: " + timeStr,
@@ -650,12 +665,12 @@
     items.forEach((r) => {
       const q = Number(r.qty) || 1;
       const p = Number(r.price) || 0;
-      lines.push(q + "x " + (r.en || r.ar || "Item") + " = " + (q * p).toFixed(2) + " QAR");
+      lines.push(q + "x " + (r.en || r.ar || "Item") + " = " + (q * p).toFixed(2) + " " + RECEIPT_META.currencyEn);
     });
     lines.push(
       "--------------------------------",
       "Items: " + items.length + " | Qty: " + qtySum,
-      "Total: " + total.toFixed(2) + " QAR",
+      "Total: " + total.toFixed(2) + " " + RECEIPT_META.currencyEn,
       "--------------------------------",
       RECEIPT_META.welcomeEn,
       "\n\n\n"
@@ -664,20 +679,71 @@
   }
 
   function printViaRawbt(order) {
+    let dataUrl = "";
+    let base64Data = "";
+
     try {
       const canvas = renderReceiptToCanvas(order);
-      const dataUrl = canvas.toDataURL("image/png");
-      const base64Data = dataUrl.split(",")[1] || "";
-      if (base64Data) {
-        const intentImg = `intent:${encodeURIComponent(base64Data)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;type=image/png;end;`;
-        window.location.href = intentImg;
-        return;
-      }
+      dataUrl = canvas.toDataURL("image/png");
+      base64Data = dataUrl.split(",")[1] || "";
     } catch (_) {}
 
-    const text = buildReceiptTextFallback(order);
-    const intentText = `intent:${encodeURIComponent(text)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
-    window.location.href = intentText;
+    const openPreviewFallback = () => {
+      if (dataUrl) {
+        try {
+          const win = window.open("", "_blank", "width=420,height=700");
+          if (win && win.document) {
+            win.document.write(`
+              <!DOCTYPE html>
+              <html dir="rtl">
+              <head>
+                <meta charset="UTF-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                <title>${RECEIPT_META.brandAr} - ${RECEIPT_META.branchAr}</title>
+                <style>
+                  body { margin: 0; padding: 12px; background: #fff; text-align: center; font-family: Tahoma, sans-serif; }
+                  img { max-width: 100%; height: auto; display: block; margin: 0 auto 12px; border: 1px solid #e2e8f0; }
+                  .bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+                  button { padding: 10px 16px; font-size: 14px; font-weight: bold; border-radius: 8px; border: 1px solid #333; background: #0f172a; color: #fff; cursor: pointer; }
+                  @media print { .bar { display: none; } body { padding: 0; } }
+                </style>
+              </head>
+              <body>
+                <img id="recImg" src="${dataUrl}" alt="Receipt" />
+                <div class="bar">
+                  <button onclick="window.print()">طباعة / Print</button>
+                  <button onclick="window.close()">إغلاق / Close</button>
+                </div>
+              </body>
+              </html>
+            `);
+            win.document.close();
+            return;
+          }
+        } catch (_) {}
+      }
+
+      const text = buildReceiptTextFallback(order);
+      const intentText = `intent:${encodeURIComponent(text)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+      window.location.href = intentText;
+    };
+
+    if (base64Data) {
+      try {
+        const rawbtUrl = `rawbt:base64,${base64Data}`;
+        const beforeBlur = Date.now();
+        window.location.href = rawbtUrl;
+
+        setTimeout(() => {
+          if (!document.hidden && Date.now() - beforeBlur < 1600) {
+            openPreviewFallback();
+          }
+        }, 900);
+        return;
+      } catch (_) {}
+    }
+
+    openPreviewFallback();
   }
 
   // =====================================================================
@@ -1143,725 +1209,4 @@
   function renderFloatingWindows(container) {
     MODULES.forEach((mod) => {
       const winState = state.windows[mod.id];
-      if (!winState || !winState.open || winState.minimized) return;
-
-      const overlay = document.createElement("div");
-      overlay.className = "modal-overlay";
-
-      const box = document.createElement("div");
-      box.className = "modal-box";
-
-      const head = document.createElement("div");
-      head.className = "modal-head";
-
-      const title = document.createElement("div");
-      title.className = "modal-title";
-      title.textContent = moduleText(mod);
-
-      const winBtns = document.createElement("div");
-      winBtns.className = "modal-win-btns";
-
-      const minBtn = document.createElement("button");
-      minBtn.className = "win-btn";
-      minBtn.textContent = `− ${t("minimize")}`;
-      minBtn.onclick = () => minimizeModuleWindow(mod.id);
-
-      const clsBtn = document.createElement("button");
-      clsBtn.className = "win-btn close";
-      clsBtn.textContent = `✕ ${t("close")}`;
-      clsBtn.onclick = () => closeModuleWindow(mod.id);
-
-      winBtns.append(minBtn, clsBtn);
-      head.append(title, winBtns);
-
-      const body = document.createElement("div");
-      body.className = "modal-body";
-      buildModuleContent(mod.id, body);
-
-      box.append(head, body);
-      overlay.appendChild(box);
-      container.appendChild(overlay);
-    });
-  }
-
-  function renderActionDialog(container) {
-    if (!dialog) return;
-
-    const overlay = document.createElement("div");
-    overlay.className = "modal-overlay";
-
-    const box = document.createElement("div");
-    box.className = "modal-box narrow";
-
-    const head = document.createElement("div");
-    head.className = "modal-head";
-
-    const title = document.createElement("div");
-    title.className = "modal-title";
-
-    const clsBtn = document.createElement("button");
-    clsBtn.className = "win-btn close";
-    clsBtn.textContent = "✕";
-    clsBtn.onclick = () => {
-      dialog = null;
-      render();
-    };
-
-    head.append(title, clsBtn);
-
-    const body = document.createElement("div");
-    body.className = "modal-body";
-
-    const cancelBtn = document.createElement("button");
-    cancelBtn.className = "btn btn-light";
-    cancelBtn.textContent = t("cancel");
-    cancelBtn.onclick = () => {
-      dialog = null;
-      render();
-    };
-
-    const saveBtn = document.createElement("button");
-    saveBtn.className = "btn btn-amber";
-    saveBtn.textContent = t("save");
-
-    const foot = document.createElement("div");
-    foot.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:8px;";
-    foot.append(cancelBtn, saveBtn);
-
-    if (dialog.mode === "addCategory") {
-      title.textContent = t("addCat");
-      const ar = document.createElement("input");
-      ar.className = "field-input";
-      ar.style.marginBottom = "10px";
-      ar.placeholder = t("catAr");
-
-      const en = document.createElement("input");
-      en.className = "field-input";
-      en.style.marginBottom = "10px";
-      en.placeholder = t("catEn");
-
-      saveBtn.onclick = () => {
-        const cleanAr = ar.value.trim();
-        if (!cleanAr) return;
-        const created = { id: "c_" + Date.now(), ar: cleanAr, en: en.value.trim() || cleanAr };
-        state.categories.push(created);
-        state.selectedCategoryId = created.id;
-        dialog = null;
-        persistState();
-        render();
-      };
-
-      body.append(ar, en, foot);
-    } else if (dialog.mode === "addItem") {
-      title.textContent = t("addItem");
-      const ar = document.createElement("input");
-      ar.className = "field-input";
-      ar.style.marginBottom = "10px";
-      ar.placeholder = t("itemAr");
-
-      const en = document.createElement("input");
-      en.className = "field-input";
-      en.style.marginBottom = "10px";
-      en.placeholder = t("itemEn");
-
-      const pr = document.createElement("input");
-      pr.className = "field-input";
-      pr.style.marginBottom = "10px";
-      pr.type = "number";
-      pr.step = "0.01";
-      pr.placeholder = t("itemPrice");
-
-      saveBtn.onclick = () => {
-        const cleanAr = ar.value.trim();
-        const price = parseFloat(pr.value);
-        if (!cleanAr || Number.isNaN(price) || price < 0) return;
-        state.items.push({
-          id: "p_" + Date.now(),
-          catId: state.selectedCategoryId,
-          ar: cleanAr,
-          en: en.value.trim() || cleanAr,
-          price
-        });
-        dialog = null;
-        persistState();
-        render();
-      };
-
-      body.append(ar, en, pr, foot);
-    } else if (dialog.mode === "editItem") {
-      const target = dialog.item;
-      title.textContent = t("editItemTitle");
-
-      const ar = document.createElement("input");
-      ar.className = "field-input";
-      ar.style.marginBottom = "10px";
-      ar.value = target.ar || "";
-      ar.placeholder = t("itemAr");
-
-      const en = document.createElement("input");
-      en.className = "field-input";
-      en.style.marginBottom = "10px";
-      en.value = target.en || "";
-      en.placeholder = t("itemEn");
-
-      const pr = document.createElement("input");
-      pr.className = "field-input";
-      pr.style.marginBottom = "10px";
-      pr.type = "number";
-      pr.step = "0.01";
-      pr.value = String(target.price ?? 0);
-      pr.placeholder = t("itemPrice");
-
-      saveBtn.onclick = () => {
-        const itemRef = state.items.find((x) => x.id === target.id);
-        if (itemRef) {
-          const price = parseFloat(pr.value);
-          itemRef.ar = ar.value.trim() || itemRef.ar;
-          itemRef.en = en.value.trim() || itemRef.en;
-          if (!Number.isNaN(price) && price >= 0) itemRef.price = price;
-        }
-        dialog = null;
-        persistState();
-        render();
-      };
-
-      body.append(ar, en, pr, foot);
-    }
-
-    box.append(head, body);
-    overlay.appendChild(box);
-    container.appendChild(overlay);
-  }
-
-  function renderBottomAuthSection(wrap) {
-    const sec = document.createElement("div");
-    sec.className = "bottom-auth-sec";
-
-    const card = document.createElement("div");
-    card.className = "bottom-auth-card";
-
-    const headRow = document.createElement("div");
-    headRow.style.cssText = "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;";
-
-    const titleBox = document.createElement("div");
-    const h = document.createElement("div");
-    h.style.cssText = "font-size:15px;font-weight:800;color:#0f172a;";
-    h.textContent = state.authScreen === "recovery" ? t("recoveryTitle") : t("authFooterTitle");
-
-    const s = document.createElement("div");
-    s.style.cssText = "font-size:12px;color:#475569;font-weight:600;";
-    s.textContent = t("authFooterSub");
-
-    titleBox.append(h, s);
-
-    const toggleModeBtn = document.createElement("button");
-    toggleModeBtn.className = "link-btn";
-    toggleModeBtn.textContent = state.authScreen === "recovery" ? t("backToLogin") : t("forgotBtn");
-    toggleModeBtn.onclick = () => {
-      state.authScreen = state.authScreen === "recovery" ? "login" : "recovery";
-      authFeedback = { type: "", text: "" };
-      persistState(false);
-      render();
-    };
-
-    headRow.append(titleBox, toggleModeBtn);
-    card.appendChild(headRow);
-
-    if (state.authScreen === "recovery") {
-      const grid = document.createElement("div");
-      grid.className = "auth-row-grid";
-
-      const emailWrap = document.createElement("div");
-      const emailLbl = document.createElement("label");
-      emailLbl.className = "field-label";
-      emailLbl.textContent = t("emailLabel");
-      const emailIn = document.createElement("input");
-      emailIn.className = "field-input";
-      emailIn.type = "email";
-      emailIn.placeholder = t("emailPlaceholder");
-      emailIn.value = state.auth.recoveryEmail || "";
-      emailWrap.append(emailLbl, emailIn);
-
-      const p1Wrap = document.createElement("div");
-      const p1Lbl = document.createElement("label");
-      p1Lbl.className = "field-label";
-      p1Lbl.textContent = t("newPassLabel");
-      const p1In = document.createElement("input");
-      p1In.className = "field-input";
-      p1In.type = "password";
-      p1Wrap.append(p1Lbl, p1In);
-
-      const p2Wrap = document.createElement("div");
-      const p2Lbl = document.createElement("label");
-      p2Lbl.className = "field-label";
-      p2Lbl.textContent = t("confirmPassLabel");
-      const p2In = document.createElement("input");
-      p2In.className = "field-input";
-      p2In.type = "password";
-      p2Wrap.append(p2Lbl, p2In);
-
-      const btnsWrap = document.createElement("div");
-      btnsWrap.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
-
-      const saveEmBtn = document.createElement("button");
-      saveEmBtn.className = "btn btn-blue";
-      saveEmBtn.textContent = t("saveEmailBtn");
-      saveEmBtn.onclick = () => {
-        const cleanEm = emailIn.value.trim();
-        if (!cleanEm || !cleanEm.includes("@")) {
-          authFeedback = { type: "err", text: t("emailRequiredErr") };
-          render();
-          return;
-        }
-        state.auth.recoveryEmail = cleanEm;
-        persistState(false);
-        authFeedback = { type: "ok", text: t("emailSavedOk") };
-        render();
-      };
-
-      const updPassBtn = document.createElement("button");
-      updPassBtn.className = "btn btn-amber";
-      updPassBtn.textContent = t("resetPassBtn");
-      updPassBtn.onclick = () => {
-        const cleanEm = emailIn.value.trim();
-        const pass1 = p1In.value;
-        const pass2 = p2In.value;
-        if (!cleanEm || !cleanEm.includes("@")) {
-          authFeedback = { type: "err", text: t("emailRequiredErr") };
-          render();
-          return;
-        }
-        if (state.auth.recoveryEmail && cleanEm.toLowerCase() !== state.auth.recoveryEmail.toLowerCase()) {
-          authFeedback = { type: "err", text: t("emailMismatchErr") };
-          render();
-          return;
-        }
-        if (!pass1 || pass1.length < 3) {
-          authFeedback = { type: "err", text: t("passShortErr") };
-          render();
-          return;
-        }
-        if (pass1 !== pass2) {
-          authFeedback = { type: "err", text: t("passMismatchErr") };
-          render();
-          return;
-        }
-        state.auth.recoveryEmail = cleanEm;
-        state.auth.password = pass1;
-        persistState(false);
-        authFeedback = { type: "ok", text: t("passUpdatedOk") };
-        render();
-      };
-
-      btnsWrap.append(saveEmBtn, updPassBtn);
-      grid.append(emailWrap, p1Wrap, p2Wrap, btnsWrap);
-      card.appendChild(grid);
-    } else {
-      const grid = document.createElement("div");
-      grid.className = "auth-row-grid";
-
-      const uWrap = document.createElement("div");
-      const uLbl = document.createElement("label");
-      uLbl.className = "field-label";
-      uLbl.textContent = t("userLabel");
-      const uIn = document.createElement("input");
-      uIn.className = "field-input";
-      uIn.type = "text";
-      uIn.placeholder = "Hossam";
-      uIn.autocomplete = "username";
-      uWrap.append(uLbl, uIn);
-
-      const pWrap = document.createElement("div");
-      const pLbl = document.createElement("label");
-      pLbl.className = "field-label";
-      pLbl.textContent = t("passLabel");
-      const pIn = document.createElement("input");
-      pIn.className = "field-input";
-      pIn.type = "password";
-      pIn.placeholder = "12345";
-      pIn.autocomplete = "current-password";
-      pWrap.append(pLbl, pIn);
-
-      const actWrap = document.createElement("div");
-      const subBtn = document.createElement("button");
-      subBtn.className = "btn btn-amber";
-      subBtn.style.cssText = "width:100%;padding:10px;";
-      subBtn.textContent = t("loginBtn");
-
-      const runAuth = () => {
-        const enteredUser = uIn.value.trim();
-        const enteredPass = pIn.value.trim();
-        if (
-          enteredUser.toLowerCase() === String(state.auth.username).trim().toLowerCase() &&
-          enteredPass === String(state.auth.password).trim()
-        ) {
-          state.authenticated = true;
-          authFeedback = { type: "ok", text: t("loginOk") };
-          persistState(false);
-          render();
-        } else {
-          state.authenticated = false;
-          authFeedback = { type: "err", text: t("loginErr") };
-          render();
-        }
-      };
-
-      subBtn.onclick = runAuth;
-      pIn.onkeydown = (e) => {
-        if (e.key === "Enter") runAuth();
-      };
-
-      actWrap.appendChild(subBtn);
-      grid.append(uWrap, pWrap, actWrap);
-      card.appendChild(grid);
-    }
-
-    if (authFeedback.text) {
-      const fb = document.createElement("div");
-      fb.className = authFeedback.type === "ok" ? "ok-text" : "err-text";
-      fb.textContent = authFeedback.text;
-      card.appendChild(fb);
-    }
-
-    sec.appendChild(card);
-    wrap.appendChild(sec);
-  }
-
-  function render() {
-    applyStyles();
-    document.documentElement.lang = state.lang;
-    document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
-
-    let root = document.getElementById("app");
-    if (!root) {
-      root = document.createElement("div");
-      root.id = "app";
-      document.body.appendChild(root);
-    }
-    root.innerHTML = "";
-
-    const wrap = document.createElement("div");
-    wrap.className = "pos-wrap";
-
-    const header = document.createElement("div");
-    header.className = "pos-header";
-
-    const brandGroup = document.createElement("div");
-    brandGroup.className = "pos-brand-group";
-
-    const cloudBadge = document.createElement("span");
-    cloudBadge.className = "pos-cloud";
-    cloudBadge.textContent = cloudConnected ? t("cloudOnline") : t("cloudLocal");
-
-    const authPill = document.createElement("span");
-    authPill.className = "pos-auth-pill " + (state.authenticated ? "ok" : "locked");
-    authPill.textContent = state.authenticated ? t("unlockedBadge") : t("lockedBadge");
-
-    const brandTitle = document.createElement("span");
-    brandTitle.className = "pos-title";
-    brandTitle.textContent = t("brand");
-
-    const branchSub = document.createElement("span");
-    branchSub.className = "pos-sub";
-    branchSub.textContent = `${t("branch")} • ${state.selectedTable}`;
-
-    brandGroup.append(cloudBadge, authPill, brandTitle, branchSub);
-
-    const topActions = document.createElement("div");
-    topActions.className = "pos-actions-top";
-
-    if (state.authenticated) {
-      const lockBtn = document.createElement("button");
-      lockBtn.className = "btn btn-dark";
-      lockBtn.textContent = t("lockBtn");
-      lockBtn.onclick = () => {
-        state.authenticated = false;
-        authFeedback = { type: "", text: "" };
-        persistState(false);
-        render();
-      };
-      topActions.appendChild(lockBtn);
-    }
-
-    const langBtn = document.createElement("button");
-    langBtn.className = "btn btn-blue";
-    langBtn.textContent = t("langBtn");
-    langBtn.onclick = () => {
-      state.lang = state.lang === "ar" ? "en" : "ar";
-      persistState();
-      render();
-    };
-
-    topActions.appendChild(langBtn);
-    header.append(brandGroup, topActions);
-    wrap.appendChild(header);
-
-    const nav = document.createElement("div");
-    nav.className = "pos-nav";
-
-    const homeBtn = document.createElement("button");
-    homeBtn.className = "btn btn-amber";
-    homeBtn.textContent = t("cashierHome");
-    homeBtn.onclick = () => {
-      Object.keys(state.windows).forEach((k) => {
-        if (state.windows[k].open) state.windows[k].minimized = true;
-      });
-      render();
-    };
-    nav.appendChild(homeBtn);
-
-    MODULES.forEach((mod) => {
-      const btn = document.createElement("button");
-      btn.className = "btn btn-light";
-      btn.textContent = moduleText(mod);
-      btn.onclick = () => openModuleWindow(mod.id);
-      nav.appendChild(btn);
-    });
-
-    wrap.appendChild(nav);
-
-    const main = document.createElement("div");
-    main.className = "pos-main";
-
-    const grid = document.createElement("div");
-    grid.className = "pos-grid";
-
-    const leftPanel = document.createElement("div");
-    leftPanel.className = "panel";
-
-    const ticketHead = document.createElement("div");
-    ticketHead.className = "panel-head";
-    ticketHead.textContent = `${t("ticketTitle")} (${state.selectedTable}) | ${t("items")}: ${state.cart.length} | ${t("qty")}: ${cartQty()}`;
-    leftPanel.appendChild(ticketHead);
-
-    const ticketList = document.createElement("div");
-    ticketList.className = "ticket-list";
-
-    if (!state.cart.length) {
-      const empty = document.createElement("div");
-      empty.style.cssText = "text-align:center;padding:32px 10px;color:#64748b;font-weight:700;";
-      empty.textContent = t("emptyTicket");
-      ticketList.appendChild(empty);
-    } else {
-      state.cart.forEach((row, idx) => {
-        const lineSum = ((Number(row.price) || 0) * (Number(row.qty) || 1)).toFixed(2);
-        const itemRow = document.createElement("div");
-        itemRow.className = "ticket-row";
-
-        const info = document.createElement("div");
-        const nm = document.createElement("div");
-        nm.style.fontWeight = "800";
-        nm.textContent = state.lang === "en" ? row.en || row.ar : row.ar || row.en;
-
-        const pr = document.createElement("div");
-        pr.style.cssText = "font-size:12px;color:#475569;";
-        pr.textContent = `${Number(row.price).toFixed(2)} × ${row.qty} = ${lineSum}`;
-
-        info.append(nm, pr);
-
-        const qBox = document.createElement("div");
-        qBox.className = "qty-box";
-
-        const minus = document.createElement("button");
-        minus.className = "qty-btn";
-        minus.textContent = "-";
-        minus.onclick = () => changeQty(idx, -1);
-
-        const qNum = document.createElement("span");
-        qNum.style.fontWeight = "800";
-        qNum.textContent = String(row.qty);
-
-        const plus = document.createElement("button");
-        plus.className = "qty-btn";
-        plus.textContent = "+";
-        plus.onclick = () => changeQty(idx, 1);
-
-        qBox.append(minus, qNum, plus);
-        itemRow.append(info, qBox);
-        ticketList.appendChild(itemRow);
-      });
-    }
-    leftPanel.appendChild(ticketList);
-
-    const payZone = document.createElement("div");
-    payZone.className = "pay-zone";
-
-    const curr = currencyText();
-    const totalVal = cartTotal();
-    const tenderedVal = Number(state.tendered) || 0;
-    const changeVal = Math.max(0, tenderedVal - totalVal);
-
-    const totalLine = document.createElement("div");
-    totalLine.className = "total-row";
-    totalLine.textContent = `${t("total")}: ${totalVal.toFixed(2)} ${curr}`;
-    payZone.appendChild(totalLine);
-
-    const calcLine = document.createElement("div");
-    calcLine.className = "calc-meta";
-    calcLine.textContent = `${t("tendered")}: ${tenderedVal.toFixed(2)}  |  ${t("change")}: ${changeVal.toFixed(2)}`;
-    payZone.appendChild(calcLine);
-
-    const denomGrid = document.createElement("div");
-    denomGrid.className = "denom-grid";
-    [50, 100, 200, 500].forEach((dVal) => {
-      const db = document.createElement("button");
-      db.className = "denom-btn";
-      db.textContent = `+${dVal}`;
-      db.onclick = () => addCashDenom(dVal);
-      denomGrid.appendChild(db);
-    });
-    payZone.appendChild(denomGrid);
-
-    const payGrid = document.createElement("div");
-    payGrid.className = "pay-grid";
-
-    const cashBtn = document.createElement("button");
-    cashBtn.className = "pay-cash";
-    cashBtn.textContent = t("cashPay");
-    cashBtn.onclick = () => checkout("cash");
-
-    const cardBtn = document.createElement("button");
-    cardBtn.className = "pay-card";
-    cardBtn.textContent = t("cardPay");
-    cardBtn.onclick = () => checkout("card");
-
-    payGrid.append(cashBtn, cardBtn);
-    payZone.appendChild(payGrid);
-
-    if (state.cart.length || tenderedVal > 0) {
-      const clrBtn = document.createElement("button");
-      clrBtn.className = "btn btn-light";
-      clrBtn.style.cssText = "width:100%;margin-top:8px;";
-      clrBtn.textContent = t("clear");
-      clrBtn.onclick = clearTicket;
-      payZone.appendChild(clrBtn);
-    }
-
-    leftPanel.appendChild(payZone);
-    grid.appendChild(leftPanel);
-
-    const rightPanel = document.createElement("div");
-    rightPanel.className = "panel menu-pad";
-
-    const menuBar = document.createElement("div");
-    menuBar.className = "menu-bar";
-
-    const tip = document.createElement("div");
-    tip.style.cssText = "font-size:12px;color:#475569;font-weight:700;";
-    tip.textContent = t("longPressTip");
-
-    const addGroup = document.createElement("div");
-    addGroup.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
-
-    const addCatBtn = document.createElement("button");
-    addCatBtn.className = "btn btn-amber";
-    addCatBtn.textContent = t("addCat");
-    addCatBtn.onclick = () => {
-      dialog = { mode: "addCategory" };
-      render();
-    };
-
-    const addItemBtn = document.createElement("button");
-    addItemBtn.className = "btn btn-dark";
-    addItemBtn.textContent = t("addItem");
-    addItemBtn.onclick = () => {
-      dialog = { mode: "addItem" };
-      render();
-    };
-
-    addGroup.append(addCatBtn, addItemBtn);
-    menuBar.append(tip, addGroup);
-    rightPanel.appendChild(menuBar);
-
-    const catList = document.createElement("div");
-    catList.className = "cat-list";
-    state.categories.forEach((cat) => {
-      const chip = document.createElement("button");
-      chip.className = "cat-chip" + (state.selectedCategoryId === cat.id ? " active" : "");
-      chip.textContent = catText(cat);
-      chip.onclick = () => {
-        state.selectedCategoryId = cat.id;
-        persistState(false);
-        render();
-      };
-      catList.appendChild(chip);
-    });
-    rightPanel.appendChild(catList);
-
-    const itemsGrid = document.createElement("div");
-    itemsGrid.className = "items-grid";
-
-    state.items
-      .filter((it) => it.catId === state.selectedCategoryId)
-      .forEach((item) => {
-        const tile = document.createElement("div");
-        tile.className = "item-tile";
-
-        const nameEl = document.createElement("div");
-        nameEl.className = "item-tile-name";
-        nameEl.textContent = itemText(item);
-
-        const priceEl = document.createElement("div");
-        priceEl.className = "item-tile-price";
-        priceEl.textContent = `${Number(item.price).toFixed(2)} ${curr}`;
-
-        tile.append(nameEl, priceEl);
-
-        let longFired = false;
-        bindLongPress(tile, () => {
-          longFired = true;
-          dialog = { mode: "editItem", item };
-          render();
-        });
-
-        tile.onclick = () => {
-          if (longFired) {
-            longFired = false;
-            return;
-          }
-          addToCart(item.id);
-        };
-
-        itemsGrid.appendChild(tile);
-      });
-
-    rightPanel.appendChild(itemsGrid);
-    grid.appendChild(rightPanel);
-    main.appendChild(grid);
-    wrap.appendChild(main);
-
-    renderBottomAuthSection(wrap);
-
-    const minimizedMods = MODULES.filter((m) => state.windows[m.id]?.open && state.windows[m.id]?.minimized);
-    if (minimizedMods.length) {
-      const dock = document.createElement("div");
-      dock.className = "minimized-dock";
-
-      const lbl = document.createElement("span");
-      lbl.style.cssText = "font-size:12px;font-weight:800;color:#334155;";
-      lbl.textContent = t("minimizedBar");
-      dock.appendChild(lbl);
-
-      minimizedMods.forEach((m) => {
-        const openBtn = document.createElement("button");
-        openBtn.className = "btn btn-dark";
-        openBtn.textContent = `${moduleText(m)} (${t("restore")})`;
-        openBtn.onclick = () => openModuleWindow(m.id);
-        dock.appendChild(openBtn);
-      });
-
-      wrap.appendChild(dock);
-    }
-
-    renderFloatingWindows(wrap);
-    renderActionDialog(wrap);
-    root.appendChild(wrap);
-  }
-
-  initCloudSync();
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", render);
-  } else {
-    render();
-  }
-})();
+      if
