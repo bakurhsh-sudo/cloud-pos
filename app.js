@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "najmat_dimashq_pos_hossam_v3";
+  const STORAGE_KEY = "najmat_dimashq_pos_hossam_v4";
 
   const DEFAULT_AUTH = {
     username: "Hossam",
@@ -25,15 +25,15 @@
 
   const RECEIPT_META = {
     star: "★",
-    brandAr: "مطعم نجمة دمشق",
-    brandEn: "NAJMAT DIMASHQ RESTAURANT",
+    brandAr: "نجمة دمشق",
+    brandEn: "DAMASCUS STAR",
     branchAr: "فرع المنتزه",
     branchEn: "Al Muntazah Branch",
     phones: "هاتف 44255336-44355227",
     currencyAr: "ر.ق",
     currencyEn: "QAR",
-    welcomeAr: "أهلاً وسهلاً .. تشرفتا بزيارتكم",
-    welcomeEn: "Welcome .. Honored by Your Visit"
+    welcomeAr: "اهلا وسهلا بكم",
+    welcomeEn: "Welcome"
   };
 
   const DEFAULT_CATEGORIES = [
@@ -59,7 +59,8 @@
     { id: "i_shc", catId: "shawarma", ar: "شاورما دجاج", en: "Chicken Shawarma", price: 18 },
     { id: "i_shb", catId: "shawarma", ar: "شاورما لحم", en: "Beef Shawarma", price: 22 },
     { id: "i_mxg", catId: "grills", ar: "مشاوي مشكل", en: "Mixed Grill", price: 55 },
-    { id: "i_fal", catId: "snacks", ar: "فلافل", en: "Falafel", price: 12 },
+    { id: "i_fal", catId: "snacks", ar: "فلافل 3 حبات", en: "Falafel 3 Pieces", price: 1 },
+    { id: "i_pot", catId: "snacks", ar: "بطاطا شيبس كبير", en: "Large Potato Chips", price: 10 },
     { id: "i_liv", catId: "sandwiches", ar: "سندويش كبدة", en: "Liver Sandwich", price: 16 },
     { id: "i_ext", catId: "extras", ar: "ثوم / مخلل", en: "Garlic / Pickles", price: 5 }
   ];
@@ -226,13 +227,13 @@
       auth: { ...DEFAULT_AUTH },
       lang: "ar",
       selectedCategoryId: DEFAULT_CATEGORIES[0].id,
-      selectedTable: "T-01",
+      selectedTable: "Takeaway",
       specialType: "manager",
       tendered: 0,
       categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
       items: DEFAULT_ITEMS.map((i) => ({ ...i })),
       cart: [],
-      tables: ["T-01", "T-02", "T-03", "T-04", "T-05", "T-06"],
+      tables: ["Takeaway", "T-01", "T-02", "T-03", "T-04", "T-05", "T-06"],
       sales: [],
       expenses: [],
       specialLogs: [],
@@ -376,81 +377,312 @@
     }
   }
 
-  function formatStamp(iso) {
+  // =====================================================================
+  // طباعة الفاتورة عبر Rawbt بالتصميم المطلوب (صورة + احتياطي نصي)
+  // =====================================================================
+
+  function formatReceiptDateTime(iso) {
     const d = iso ? new Date(iso) : new Date();
     const valid = !Number.isNaN(d.getTime()) ? d : new Date();
-    const dateStr = valid.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
-    const timeStr = valid.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true });
-    return `${dateStr} | ${timeStr}`;
+    const dd = String(valid.getDate()).padStart(2, "0");
+    const mm = String(valid.getMonth() + 1).padStart(2, "0");
+    const yyyy = valid.getFullYear();
+    const hh = String(valid.getHours()).padStart(2, "0");
+    const min = String(valid.getMinutes()).padStart(2, "0");
+    return {
+      dateStr: `${dd}/${mm}/${yyyy}`,
+      timeStr: `${hh}:${min}`
+    };
   }
 
-  function buildReceiptPayload(order) {
+  function wrapCanvasText(ctx, text, maxWidth) {
+    if (!text) return [];
+    const words = String(text).split(/\s+/);
+    const lines = [];
+    let current = "";
+    for (const w of words) {
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        if (current) lines.push(current);
+        current = w;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  function renderReceiptToCanvas(order) {
+    const width = 576;
+    const padX = 20;
+    const contentW = width - padX * 2;
     const items = order.items || [];
     const total = Number(order.total) || 0;
-    const qtyTotal = items.reduce((a, b) => a + (Number(b.qty) || 1), 0);
-    const methodLabel =
+    const qtySum = items.reduce((a, b) => a + (Number(b.qty) || 1), 0);
+    const { dateStr, timeStr } = formatReceiptDateTime(order.createdAt);
+    const cashierName = state.auth?.username ? String(state.auth.username).toLowerCase() : "hossam";
+    const isTakeaway = !order.table || order.table === "Takeaway";
+    const orderTypeLabel = isTakeaway ? "سفري / Takeaway" : `طاولة / ${order.table}`;
+    const payLabel =
       order.method === "card"
-        ? "بطاقة / CARD"
+        ? "بطاقة / Card"
         : order.method === "manager"
-        ? "المدير / MANAGER"
+        ? "المدير / Manager"
         : order.method === "waiter"
-        ? "استضافة الويتري / WAITER HOST"
-        : "كاش / CASH";
+        ? "ويتري / Waiter"
+        : "نقدا / Cash";
 
-    const lines = [
-      "          " + RECEIPT_META.star,
-      "    " + RECEIPT_META.brandAr,
-      RECEIPT_META.brandEn,
-      "      " + RECEIPT_META.branchAr,
-      "  " + RECEIPT_META.phones,
-      "================================",
-      `رقم الفاتورة: ${order.id}`,
-      `التاريخ: ${formatStamp(order.createdAt)}`,
-      `الدفع / النوع: ${methodLabel}`,
-      ...(order.table ? [`الطاولة / Table: ${order.table}`] : []),
-      "--------------------------------"
-    ];
+    const measureCanvas = document.createElement("canvas");
+    const mctx = measureCanvas.getContext("2d");
 
-    items.forEach((row) => {
+    const colTotalW = 92;
+    const colPriceW = 92;
+    const colQtyW = 72;
+    const colItemW = contentW - (colTotalW + colPriceW + colQtyW);
+
+    let itemsHeight = 0;
+    const preparedItems = items.map((row) => {
       const qty = Number(row.qty) || 1;
       const price = Number(row.price) || 0;
-      const sum = (qty * price).toFixed(2);
-      const ar = row.ar || row.en || "صنف";
-      const en = row.en || "";
-      lines.push(`${qty}x ${ar} — ${sum} ${RECEIPT_META.currencyAr}`);
-      if (en && en !== ar) {
-        lines.push(`   ${en} (${price.toFixed(2)} ${RECEIPT_META.currencyEn})`);
-      }
+      const lineTotal = qty * price;
+      mctx.font = "bold 17px Tahoma, Arial, sans-serif";
+      const arLines = row.ar ? wrapCanvasText(mctx, row.ar, colItemW - 16) : [];
+      mctx.font = "15px Tahoma, Arial, sans-serif";
+      const enLines = row.en ? wrapCanvasText(mctx, row.en, colItemW - 16) : [];
+      const rowH = Math.max(54, (arLines.length + enLines.length) * 22 + 16);
+      itemsHeight += rowH;
+      return {
+        qty,
+        price,
+        lineTotal,
+        arLines,
+        enLines,
+        rowH
+      };
     });
 
+    const totalHeight = 430 + itemsHeight;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = totalHeight;
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, totalHeight);
+    ctx.fillStyle = "#111111";
+
+    let y = 36;
+
+    ctx.textAlign = "center";
+    ctx.font = "bold 28px Tahoma, Arial, sans-serif";
+    ctx.fillText(RECEIPT_META.brandAr, width / 2, y);
+    y += 26;
+
+    ctx.font = "bold 18px Tahoma, Arial, sans-serif";
+    ctx.fillText(RECEIPT_META.brandEn, width / 2, y);
+    y += 18;
+
+    const drawDashed = (yy) => {
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = "#222222";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padX, yy);
+      ctx.lineTo(width - padX, yy);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    drawDashed(y);
+    y += 26;
+
+    const cleanInv = `#${String(order.id || "").replace(/^(ND-|MGR-|WTR-)/, "")}`;
+    ctx.font = "bold 19px Tahoma, Arial, sans-serif";
+
+    ctx.textAlign = "left";
+    ctx.fillText(cleanInv, padX, y);
+    ctx.textAlign = "right";
+    ctx.fillText("فاتورة / Invoice", width - padX, y);
+    y += 28;
+
+    ctx.textAlign = "left";
+    ctx.fillText(dateStr, padX, y);
+    ctx.textAlign = "right";
+    ctx.fillText("التاريخ / Date", width - padX, y);
+    y += 28;
+
+    ctx.textAlign = "left";
+    ctx.fillText(timeStr, padX, y);
+    ctx.textAlign = "right";
+    ctx.fillText("الوقت / Time", width - padX, y);
+    y += 28;
+
+    ctx.textAlign = "left";
+    ctx.fillText(cashierName, padX, y);
+    ctx.textAlign = "right";
+    ctx.fillText(orderTypeLabel, width - padX, y);
+    y += 16;
+
+    drawDashed(y);
+    y += 12;
+
+    const xTotal = padX;
+    const xPrice = xTotal + colTotalW;
+    const xItem = xPrice + colPriceW;
+    const xQty = xItem + colItemW;
+
+    const headH = 52;
+    ctx.strokeStyle = "#111111";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(padX, y, contentW, headH);
+
+    [xPrice, xItem, xQty].forEach((xx) => {
+      ctx.beginPath();
+      ctx.moveTo(xx, y);
+      ctx.lineTo(xx, y + headH);
+      ctx.stroke();
+    });
+
+    ctx.font = "bold 16px Tahoma, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("المجموع", xTotal + colTotalW / 2, y + 21);
+    ctx.fillText("Total", xTotal + colTotalW / 2, y + 43);
+
+    ctx.fillText("السعر", xPrice + colPriceW / 2, y + 21);
+    ctx.fillText("Price", xPrice + colPriceW / 2, y + 43);
+
+    ctx.fillText("الصنف", xItem + colItemW / 2, y + 21);
+    ctx.fillText("Item", xItem + colItemW / 2, y + 43);
+
+    ctx.fillText("الكمية", xQty + colQtyW / 2, y + 21);
+    ctx.fillText("Qty", xQty + colQtyW / 2, y + 43);
+
+    y += headH;
+
+    preparedItems.forEach((it) => {
+      ctx.strokeRect(padX, y, contentW, it.rowH);
+      [xPrice, xItem, xQty].forEach((xx) => {
+        ctx.beginPath();
+        ctx.moveTo(xx, y);
+        ctx.lineTo(xx, y + it.rowH);
+        ctx.stroke();
+      });
+
+      ctx.font = "bold 17px Tahoma, Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(it.lineTotal.toFixed(2), xTotal + colTotalW / 2, y + it.rowH / 2 + 6);
+      ctx.fillText(it.price.toFixed(2), xPrice + colPriceW / 2, y + it.rowH / 2 + 6);
+      ctx.fillText(String(it.qty), xQty + colQtyW / 2, y + it.rowH / 2 + 6);
+
+      ctx.textAlign = "right";
+      let textY = y + 22;
+      it.arLines.forEach((line) => {
+        ctx.font = "bold 17px Tahoma, Arial, sans-serif";
+        ctx.fillText(line, xItem + colItemW - 8, textY);
+        textY += 22;
+      });
+      it.enLines.forEach((line) => {
+        ctx.font = "15px Tahoma, Arial, sans-serif";
+        ctx.fillText(line, xItem + colItemW - 8, textY);
+        textY += 20;
+      });
+
+      y += it.rowH;
+    });
+
+    y += 14;
+    drawDashed(y);
+    y += 26;
+
+    ctx.font = "bold 18px Tahoma, Arial, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(String(items.length), padX + 6, y);
+    ctx.textAlign = "right";
+    ctx.fillText("عدد الأصناف / Items", width - padX, y);
+    y += 28;
+
+    ctx.textAlign = "left";
+    ctx.fillText(String(qtySum), padX + 6, y);
+    ctx.textAlign = "right";
+    ctx.fillText("إجمالي الكميات / Qty", width - padX, y);
+    y += 30;
+
+    ctx.font = "bold 20px Tahoma, Arial, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`${total.toFixed(2)} ${RECEIPT_META.currencyAr}`, padX + 6, y);
+    ctx.textAlign = "right";
+    ctx.fillText("الإجمالي / Total", width - padX, y);
+    y += 24;
+
+    ctx.font = "bold 16px Tahoma, Arial, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(payLabel, width - padX, y);
+    y += 16;
+
+    drawDashed(y);
+    y += 28;
+
+    ctx.textAlign = "center";
+    ctx.font = "bold 18px Tahoma, Arial, sans-serif";
+    ctx.fillText(RECEIPT_META.welcomeAr, width / 2, y);
+    y += 24;
+    ctx.font = "16px Tahoma, Arial, sans-serif";
+    ctx.fillText(RECEIPT_META.welcomeEn, width / 2, y);
+
+    return canvas;
+  }
+
+  function buildReceiptTextFallback(order) {
+    const { dateStr, timeStr } = formatReceiptDateTime(order.createdAt);
+    const items = order.items || [];
+    const total = Number(order.total) || 0;
+    const qtySum = items.reduce((a, b) => a + (Number(b.qty) || 1), 0);
+    const lines = [
+      RECEIPT_META.brandAr,
+      RECEIPT_META.brandEn,
+      "--------------------------------",
+      "Invoice: " + order.id,
+      "Date: " + dateStr + "  Time: " + timeStr,
+      "--------------------------------"
+    ];
+    items.forEach((r) => {
+      const q = Number(r.qty) || 1;
+      const p = Number(r.price) || 0;
+      lines.push(q + "x " + (r.en || r.ar || "Item") + " = " + (q * p).toFixed(2) + " QAR");
+    });
     lines.push(
       "--------------------------------",
-      `الأصناف: ${items.length} | الكميات: ${qtyTotal}`,
-      "================================",
-      `الإجمالي / TOTAL: ${total.toFixed(2)} ${RECEIPT_META.currencyAr} (${RECEIPT_META.currencyEn})`
-    );
-
-    if (order.method === "cash" && Number(order.tendered) > 0) {
-      const chg = Math.max(0, Number(order.tendered) - total);
-      lines.push(`المستلم / Cash: ${Number(order.tendered).toFixed(2)} ${RECEIPT_META.currencyAr}`);
-      lines.push(`الباقي / Change: ${chg.toFixed(2)} ${RECEIPT_META.currencyAr}`);
-    }
-
-    lines.push(
-      "================================",
-      "  " + RECEIPT_META.welcomeAr,
-      "  " + RECEIPT_META.welcomeEn,
+      "Items: " + items.length + " | Qty: " + qtySum,
+      "Total: " + total.toFixed(2) + " QAR",
+      "--------------------------------",
+      RECEIPT_META.welcomeEn,
       "\n\n\n"
     );
-
     return lines.join("\n");
   }
 
   function printViaRawbt(order) {
-    const text = buildReceiptPayload(order);
-    const intent = `intent:${encodeURIComponent(text)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
-    window.location.href = intent;
+    try {
+      const canvas = renderReceiptToCanvas(order);
+      const dataUrl = canvas.toDataURL("image/png");
+      const base64Data = dataUrl.split(",")[1] || "";
+      if (base64Data) {
+        const intentImg = `intent:${encodeURIComponent(base64Data)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;type=image/png;end;`;
+        window.location.href = intentImg;
+        return;
+      }
+    } catch (_) {}
+
+    const text = buildReceiptTextFallback(order);
+    const intentText = `intent:${encodeURIComponent(text)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+    window.location.href = intentText;
   }
+
+  // =====================================================================
+  // عمليات الكاشير والنوافذ المنبثقة
+  // =====================================================================
 
   function cartTotal() {
     return state.cart.reduce((sum, r) => sum + (Number(r.price) || 0) * (Number(r.qty) || 1), 0);
@@ -564,6 +796,10 @@
     render();
     printViaRawbt({ ...entry, method: state.specialType });
   }
+
+  // =====================================================================
+  // الأنماط وبناء العناصر
+  // =====================================================================
 
   function applyStyles() {
     if (document.getElementById("nd-pro-styles")) return;
@@ -1097,7 +1333,6 @@
     container.appendChild(overlay);
   }
 
-  // قسم اسم المستخدم وكلمة المرور والإيميل أسفل واجهة الكاشير
   function renderBottomAuthSection(wrap) {
     const sec = document.createElement("div");
     sec.className = "bottom-auth-sec";
@@ -1595,7 +1830,6 @@
     main.appendChild(grid);
     wrap.appendChild(main);
 
-    // بطاقة اسم المستخدم وكلمة المرور والإيميل في أسفل واجهة الكاشير
     renderBottomAuthSection(wrap);
 
     const minimizedMods = MODULES.filter((m) => state.windows[m.id]?.open && state.windows[m.id]?.minimized);
