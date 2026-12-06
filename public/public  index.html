@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كاشير نجمة دمشق</title>
+<style>
+:root{--g:#7bc67e;--gd:#4a9d4e;--gl:#eaf7ea;--bg:#f6fbf6;--tx:#1f2d1f;--bd:#cfe6cf}
+@media(prefers-color-scheme:dark){:root{--gl:#243524;--bg:#162016;--tx:#e8f3e8;--bd:#2f4a2f}}
+*{box-sizing:border-box;font-family:system-ui,Tahoma,sans-serif}
+body{margin:0;background:var(--bg);color:var(--tx);height:100vh}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 12px;font-size:15px;background:var(--g);color:#fff}
+button.alt{background:var(--gl);color:var(--tx);border:1px solid var(--bd)}
+input{padding:10px;border:1px solid var(--bd);border-radius:8px;font-size:15px;width:100%;background:var(--bg);color:var(--tx)}
+#login{max-width:320px;margin:15vh auto;display:flex;flex-direction:column;gap:10px;text-align:center}
+#app{display:none;height:100vh;direction:ltr;grid-template-columns:minmax(260px,36%) 1fr}
+#left,#right{direction:rtl;padding:10px;overflow:auto;height:100vh}
+#left{border-right:2px solid var(--bd);background:var(--gl);display:flex;flex-direction:column}
+#cart{flex:1;overflow:auto}
+.row{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed var(--bd)}
+.qty button{padding:2px 9px;border-radius:6px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.prod{background:var(--gl);border:1px solid var(--bd);color:var(--tx);min-height:70px;user-select:none;-webkit-user-select:none}
+.prod small{display:block;color:var(--gd);margin-top:4px}
+.total{font-size:20px;font-weight:700;padding:8px 0;display:flex;justify-content:space-between}
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.pay .wide{grid-column:span 2}
+.win{position:fixed;top:60px;right:20px;width:min(380px,94vw);background:var(--bg);border:2px solid var(--g);border-radius:12px;z-index:9;box-shadow:0 6px 24px #0004}
+.win header{background:var(--g);color:#fff;padding:8px 10px;display:flex;justify-content:space-between;border-radius:9px 9px 0 0}
+.win header button{padding:0 8px;background:#0003}
+.win .body{padding:10px;max-height:60vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.win.min .body{display:none}
+.top{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+@keyframes blink{50%{opacity:.55}}
+.blink{animation:blink 1.2s infinite}
+</style>
+</head>
+<body>
+<div id="login">
+  <h2>نجمة دمشق - الكاشير</h2>
+  <input id="u" placeholder="اسم المستخدم">
+  <input id="p" type="password" inputmode="numeric" placeholder="الرقم السري">
+  <button onclick="login()">دخول</button>
+  <div id="err" style="color:#c0392b"></div>
+</div>
+
+<div id="app">
+  <div id="left">
+    <div style="display:flex;gap:6px;margin-bottom:6px"><input id="tbl" placeholder="رقم الطاولة" style="width:50%"><span id="who" style="align-self:center"></span></div>
+    <div id="cart"></div>
+    <div class="total"><span>الإجمالي</span><span id="tot">0.00</span></div>
+    <div class="pay">
+      <button onclick="pay('card')">دفع بالبطاقة</button>
+      <button onclick="pay('cash')">دفع نقدي</button>
+      <button class="alt wide" onclick="printReceipt()">طباعة الإيصال</button>
+    </div>
+  </div>
+  <div id="right">
+    <div class="top">
+      <button class="alt" onclick="openExpenses()">المصاريف</button>
+      <button class="alt" onclick="openReport()">التقرير اليومي</button>
+      <button class="alt" onclick="addProduct()">+ صنف</button>
+      <button class="alt" onclick="addUser()" id="usrBtn">+ مستخدم</button>
+      <button class="alt" onclick="logout()">خروج</button>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="tabs" id="subtabs"></div>
+    <div class="grid" id="grid"></div>
+    <p style="font-size:12px;opacity:.7">اضغط مطولاً على أي صنف لتعديل اسمه وسعره</p>
+  </div>
+</div>
+
+<script>
+const SHOP = {ar:'نجمة دمشق', en:'DAMASCUS STAR', phones:'44355226 - 44355227'};
+let token = localStorage.getItem('tk'), me = null, products = [], cart = {}, cat = null;
+const $ = id => document.getElementById(id);
+const fmt = n => (+n).toFixed(2);
+
+async function api(url, method='GET', body){
+  const r = await fetch(url,{method,headers:{'Content-Type':'application/json','x-token':token||''},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){logout();throw 0}
+  return r.json();
+}
+async function login(){
+  const r = await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('u').value,pin:$('p').value})});
+  const d = await r.json();
+  if(!r.ok){$('err').textContent=d.error;return}
+  token=d.token; me=d; localStorage.setItem('tk',token); localStorage.setItem('me',JSON.stringify(d)); start();
+}
+function logout(){localStorage.clear();location.reload()}
+async function start(){
+  me = me || JSON.parse(localStorage.getItem('me')||'null');
+  if(!token||!me) return;
+  $('login').style.display='none'; $('app').style.display='grid';
+  $('who').textContent=me.name; if(me.role!=='admin') $('usrBtn').style.display='none';
+  await load();
+}
+async function load(){ products = await api('/api/products'); renderProducts(); renderCart(); }
+
+const CATS=['المقبلات','الساندويشات','الوجبات الخفيفة','الم
