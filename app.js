@@ -1,16 +1,14 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "najmat_dimashq_pos_hossam_v2";
+  const STORAGE_KEY = "najmat_dimashq_pos_hossam_v3";
 
-  // بيانات الدخول الافتراضية وإيميل الاستعادة
   const DEFAULT_AUTH = {
     username: "Hossam",
     password: "12345",
     recoveryEmail: ""
   };
 
-  // إعدادات الاتصال السحابي الاختيارية (Firebase Realtime Database)
   const CLOUD_CONFIG = {
     enabled: false,
     branchPath: "najmat_dimashq/muntazah_pos",
@@ -81,14 +79,16 @@
       brand: "مطعم نجمة دمشق",
       branch: "فرع المنتزه",
       langBtn: "English",
-      lockBtn: "قفل النظام",
-      loginTitle: "تسجيل دخول الكاشير والإدارة",
-      loginSub: "أدخل اسم المستخدم وكلمة المرور لفتح النظام",
+      lockBtn: "قفل الدخول",
+      unlockedBadge: "تم التحقق: Hossam",
+      lockedBadge: "مقفل — أدخل البيانات بالأسفل",
+      authFooterTitle: "تسجيل الدخول وإدارة كلمة السر والإيميل",
+      authFooterSub: "اسم المستخدم: Hossam — كلمة المرور: 12345",
       userLabel: "اسم المستخدم",
       passLabel: "كلمة المرور",
-      loginBtn: "دخول",
+      loginBtn: "فتح / تأكيد الدخول",
       forgotBtn: "نسيت كلمة السر / إضافة إيميل",
-      backToLogin: "العودة لتسجيل الدخول",
+      backToLogin: "العودة لحقول الدخول",
       recoveryTitle: "الإيميل واستعادة كلمة السر",
       emailLabel: "البريد الإلكتروني للاستعادة",
       emailPlaceholder: "name@example.com",
@@ -101,8 +101,9 @@
       emailMismatchErr: "البريد الإلكتروني لا يطابق الإيميل المسجل للاستعادة.",
       passShortErr: "أدخل كلمة سر جديدة (3 أحرف أو أرقام على الأقل).",
       passMismatchErr: "كلمتا السر الجديدة غير متطابقتين.",
-      passUpdatedOk: "تم تحديث كلمة السر بنجاح، يمكنك الدخول الآن.",
-      loginErr: "بيانات الدخول غير صحيحة، تحقق من اسم المستخدم وكلمة المرور.",
+      passUpdatedOk: "تم تحديث كلمة السر بنجاح.",
+      loginOk: "تم تسجيل الدخول بنجاح بحساب Hossam.",
+      loginErr: "اسم المستخدم أو كلمة المرور غير صحيحة (الافتراضي: Hossam / 12345).",
       cashierHome: "واجهة الكاشير",
       addCat: "+ إضافة قسم",
       addItem: "+ إضافة صنف",
@@ -150,9 +151,11 @@
       brand: "Najmat Dimashq",
       branch: "Al Muntazah Branch",
       langBtn: "العربية",
-      lockBtn: "Lock System",
-      loginTitle: "POS & Admin Sign In",
-      loginSub: "Enter username and password to access the POS",
+      lockBtn: "Lock Auth",
+      unlockedBadge: "Verified: Hossam",
+      lockedBadge: "Locked — Enter credentials below",
+      authFooterTitle: "Sign In, Password & Recovery Email",
+      authFooterSub: "Default User: Hossam — Password: 12345",
       userLabel: "Username",
       passLabel: "Password",
       loginBtn: "Sign In",
@@ -170,8 +173,9 @@
       emailMismatchErr: "Email does not match the saved recovery email.",
       passShortErr: "Enter a new password (at least 3 characters).",
       passMismatchErr: "New passwords do not match.",
-      passUpdatedOk: "Password updated successfully. You can sign in now.",
-      loginErr: "Invalid username or password. Please try again.",
+      passUpdatedOk: "Password updated successfully.",
+      loginOk: "Signed in successfully as Hossam.",
+      loginErr: "Invalid username or password (Default: Hossam / 12345).",
       cashierHome: "Cashier Screen",
       addCat: "+ Add Category",
       addItem: "+ Add Item",
@@ -372,10 +376,6 @@
     }
   }
 
-  // =====================================================================
-  // طباعة Rawbt الحرارية
-  // =====================================================================
-
   function formatStamp(iso) {
     const d = iso ? new Date(iso) : new Date();
     const valid = !Number.isNaN(d.getTime()) ? d : new Date();
@@ -451,10 +451,6 @@
     const intent = `intent:${encodeURIComponent(text)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
     window.location.href = intent;
   }
-
-  // =====================================================================
-  // عمليات الكاشير والنوافذ المنبثقة
-  // =====================================================================
 
   function cartTotal() {
     return state.cart.reduce((sum, r) => sum + (Number(r.price) || 0) * (Number(r.qty) || 1), 0);
@@ -569,10 +565,6 @@
     printViaRawbt({ ...entry, method: state.specialType });
   }
 
-  // =====================================================================
-  // الأنماط وبناء العناصر النظيف
-  // =====================================================================
-
   function applyStyles() {
     if (document.getElementById("nd-pro-styles")) return;
     const st = document.createElement("style");
@@ -588,6 +580,9 @@
       }
       .pos-brand-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
       .pos-cloud { background: #065f46; color: #ecfdf5; font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; }
+      .pos-auth-pill { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; }
+      .pos-auth-pill.ok { background: #dcfce7; color: #166534; }
+      .pos-auth-pill.locked { background: #fef3c7; color: #92400e; }
       .pos-title { font-size: 18px; font-weight: 800; color: #fbbf24; }
       .pos-sub { font-size: 12px; color: #cbd5e1; font-weight: 600; }
       .pos-actions-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -633,6 +628,16 @@
       }
       .item-tile-name { font-weight: 800; font-size: 15px; margin-bottom: 6px; color: #1e293b; }
       .item-tile-price { font-weight: 800; font-size: 14px; color: #b45309; }
+      .bottom-auth-sec {
+        max-width: 1460px; width: 100%; margin: 0 auto 18px; padding: 0 14px;
+      }
+      .bottom-auth-card {
+        background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px;
+        padding: 16px; box-shadow: 0 2px 8px rgba(15,23,42,0.06);
+      }
+      .auth-row-grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; align-items: end;
+      }
       .minimized-dock {
         background: #ffffff; border-top: 1px solid #cbd5e1; padding: 8px 14px;
         display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: sticky; bottom: 0; z-index: 35;
@@ -659,24 +664,15 @@
       .win-btn.close { background: #991b1b; border-color: #dc2626; }
       .modal-body { padding: 16px; overflow-y: auto; flex: 1; }
       .field-label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px; }
-      .field-input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; margin-bottom: 10px; }
+      .field-input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
       .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
       .stat-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; }
       .stat-lbl { font-size: 12px; color: #475569; font-weight: 700; }
       .stat-val { font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px; }
       .data-tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
       .data-tbl th, .data-tbl td { border: 1px solid #e2e8f0; padding: 8px; text-align: start; }
-      .login-screen {
-        min-height: 100vh; display: flex; align-items: center; justify-content: center;
-        padding: 18px; background: #e2e8f0;
-      }
-      .login-card {
-        background: #ffffff; border: 1px solid #cbd5e1; border-radius: 16px;
-        padding: 24px; width: 100%; max-width: 420px; box-shadow: 0 12px 30px rgba(15,23,42,0.12);
-      }
-      .err-text { color: #b91c1c; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
-      .ok-text { color: #15803d; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
-      .divider { border: none; border-top: 1px solid #e2e8f0; margin: 14px 0; }
+      .err-text { color: #b91c1c; font-size: 13px; font-weight: 700; margin-top: 8px; }
+      .ok-text { color: #15803d; font-size: 13px; font-weight: 700; margin-top: 8px; }
       .link-btn {
         background: none; border: none; color: #2563eb; font-weight: 700;
         font-size: 13px; cursor: pointer; padding: 0; text-decoration: underline;
@@ -707,231 +703,6 @@
       onLong();
     });
   }
-
-  // =====================================================================
-  // شاشة تسجيل الدخول والإيميل واستعادة كلمة السر
-  // =====================================================================
-
-  function renderRecoveryView(card) {
-    const h2 = document.createElement("h2");
-    h2.style.cssText = "margin:0 0 10px;font-size:19px;";
-    h2.textContent = t("recoveryTitle");
-
-    // قسم حفظ/تحديث الإيميل
-    const emailLbl = document.createElement("label");
-    emailLbl.className = "field-label";
-    emailLbl.textContent = t("emailLabel");
-
-    const emailIn = document.createElement("input");
-    emailIn.className = "field-input";
-    emailIn.type = "email";
-    emailIn.placeholder = t("emailPlaceholder");
-    emailIn.value = state.auth.recoveryEmail || "";
-
-    const saveEmailBtn = document.createElement("button");
-    saveEmailBtn.className = "btn btn-blue";
-    saveEmailBtn.style.cssText = "width:100%;margin-bottom:8px;";
-    saveEmailBtn.textContent = t("saveEmailBtn");
-    saveEmailBtn.onclick = () => {
-      const cleanEmail = emailIn.value.trim();
-      if (!cleanEmail || !cleanEmail.includes("@")) {
-        authFeedback = { type: "err", text: t("emailRequiredErr") };
-        render();
-        return;
-      }
-      state.auth.recoveryEmail = cleanEmail;
-      persistState(false);
-      authFeedback = { type: "ok", text: t("emailSavedOk") };
-      render();
-    };
-
-    const hr = document.createElement("hr");
-    hr.className = "divider";
-
-    // قسم تعيين كلمة سر جديدة عبر الإيميل
-    const newPassLbl = document.createElement("label");
-    newPassLbl.className = "field-label";
-    newPassLbl.textContent = t("newPassLabel");
-
-    const newPassIn = document.createElement("input");
-    newPassIn.className = "field-input";
-    newPassIn.type = "password";
-
-    const confPassLbl = document.createElement("label");
-    confPassLbl.className = "field-label";
-    confPassLbl.textContent = t("confirmPassLabel");
-
-    const confPassIn = document.createElement("input");
-    confPassIn.className = "field-input";
-    confPassIn.type = "password";
-
-    const resetBtn = document.createElement("button");
-    resetBtn.className = "btn btn-amber";
-    resetBtn.style.cssText = "width:100%;padding:10px;margin-bottom:10px;";
-    resetBtn.textContent = t("resetPassBtn");
-    resetBtn.onclick = () => {
-      const enteredEmail = emailIn.value.trim();
-      const p1 = newPassIn.value;
-      const p2 = confPassIn.value;
-
-      if (!enteredEmail || !enteredEmail.includes("@")) {
-        authFeedback = { type: "err", text: t("emailRequiredErr") };
-        render();
-        return;
-      }
-      if (state.auth.recoveryEmail && enteredEmail.toLowerCase() !== state.auth.recoveryEmail.toLowerCase()) {
-        authFeedback = { type: "err", text: t("emailMismatchErr") };
-        render();
-        return;
-      }
-      if (!p1 || p1.length < 3) {
-        authFeedback = { type: "err", text: t("passShortErr") };
-        render();
-        return;
-      }
-      if (p1 !== p2) {
-        authFeedback = { type: "err", text: t("passMismatchErr") };
-        render();
-        return;
-      }
-
-      state.auth.recoveryEmail = enteredEmail;
-      state.auth.password = p1;
-      persistState(false);
-      authFeedback = { type: "ok", text: t("passUpdatedOk") };
-      render();
-    };
-
-    const backWrap = document.createElement("div");
-    backWrap.style.textAlign = "center";
-
-    const backBtn = document.createElement("button");
-    backBtn.className = "link-btn";
-    backBtn.textContent = t("backToLogin");
-    backBtn.onclick = () => {
-      state.authScreen = "login";
-      authFeedback = { type: "", text: "" };
-      persistState(false);
-      render();
-    };
-    backWrap.appendChild(backBtn);
-
-    card.append(h2, emailLbl, emailIn, saveEmailBtn, hr, newPassLbl, newPassIn, confPassLbl, confPassIn);
-
-    if (authFeedback.text) {
-      const msg = document.createElement("div");
-      msg.className = authFeedback.type === "ok" ? "ok-text" : "err-text";
-      msg.textContent = authFeedback.text;
-      card.appendChild(msg);
-    }
-
-    card.append(resetBtn, backWrap);
-  }
-
-  function renderLoginScreen(root) {
-    const screen = document.createElement("div");
-    screen.className = "login-screen";
-
-    const card = document.createElement("div");
-    card.className = "login-card";
-
-    const topRow = document.createElement("div");
-    topRow.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;";
-
-    const brand = document.createElement("div");
-    brand.style.cssText = "font-size:13px;font-weight:800;color:#b45309;";
-    brand.textContent = `${t("brand")} — ${t("branch")}`;
-
-    const langSwitch = document.createElement("button");
-    langSwitch.className = "btn btn-light";
-    langSwitch.style.padding = "5px 10px";
-    langSwitch.textContent = t("langBtn");
-    langSwitch.onclick = () => {
-      state.lang = state.lang === "ar" ? "en" : "ar";
-      persistState(false);
-      render();
-    };
-
-    topRow.append(brand, langSwitch);
-    card.appendChild(topRow);
-
-    if (state.authScreen === "recovery") {
-      renderRecoveryView(card);
-      screen.appendChild(card);
-      root.appendChild(screen);
-      return;
-    }
-
-    const h2 = document.createElement("h2");
-    h2.style.cssText = "margin:0 0 6px;font-size:20px;";
-    h2.textContent = t("loginTitle");
-
-    const sub = document.createElement("div");
-    sub.style.cssText = "font-size:13px;color:#475569;margin-bottom:16px;";
-    sub.textContent = t("loginSub");
-
-    const userInput = document.createElement("input");
-    userInput.className = "field-input";
-    userInput.placeholder = t("userLabel");
-    userInput.autocomplete = "username";
-
-    const passInput = document.createElement("input");
-    passInput.className = "field-input";
-    passInput.type = "password";
-    passInput.placeholder = t("passLabel");
-    passInput.autocomplete = "current-password";
-
-    const submitBtn = document.createElement("button");
-    submitBtn.className = "btn btn-amber";
-    submitBtn.style.cssText = "width:100%;padding:11px;font-size:15px;margin-bottom:12px;";
-    submitBtn.textContent = t("loginBtn");
-
-    const tryLogin = () => {
-      if (userInput.value.trim() === state.auth.username && passInput.value === state.auth.password) {
-        state.authenticated = true;
-        authFeedback = { type: "", text: "" };
-        persistState(false);
-        render();
-      } else {
-        authFeedback = { type: "err", text: t("loginErr") };
-        render();
-      }
-    };
-
-    submitBtn.onclick = tryLogin;
-    passInput.onkeydown = (e) => {
-      if (e.key === "Enter") tryLogin();
-    };
-
-    const forgotWrap = document.createElement("div");
-    forgotWrap.style.textAlign = "center";
-
-    const forgotBtn = document.createElement("button");
-    forgotBtn.className = "link-btn";
-    forgotBtn.textContent = t("forgotBtn");
-    forgotBtn.onclick = () => {
-      state.authScreen = "recovery";
-      authFeedback = { type: "", text: "" };
-      persistState(false);
-      render();
-    };
-    forgotWrap.appendChild(forgotBtn);
-
-    card.append(h2, sub, userInput, passInput);
-    if (authFeedback.text) {
-      const err = document.createElement("div");
-      err.className = authFeedback.type === "ok" ? "ok-text" : "err-text";
-      err.textContent = authFeedback.text;
-      card.appendChild(err);
-    }
-    card.append(submitBtn, forgotWrap);
-    screen.appendChild(card);
-    root.appendChild(screen);
-  }
-
-  // =====================================================================
-  // محتوى النوافذ المنبثقة (قابلة للتصغير والإغلاق)
-  // =====================================================================
 
   function buildModuleContent(modId, target) {
     const curr = currencyText();
@@ -971,14 +742,17 @@
     if (modId === "expenses") {
       const comp = document.createElement("input");
       comp.className = "field-input";
+      comp.style.marginBottom = "10px";
       comp.placeholder = t("company");
 
       const inv = document.createElement("input");
       inv.className = "field-input";
+      inv.style.marginBottom = "10px";
       inv.placeholder = t("invoiceNo");
 
       const amt = document.createElement("input");
       amt.className = "field-input";
+      amt.style.marginBottom = "10px";
       amt.type = "number";
       amt.step = "0.01";
       amt.placeholder = t("amount");
@@ -1060,6 +834,7 @@
     if (modId === "tables") {
       const inp = document.createElement("input");
       inp.className = "field-input";
+      inp.style.marginBottom = "10px";
       inp.placeholder = t("tablePh");
 
       const addBtn = document.createElement("button");
@@ -1221,10 +996,12 @@
       title.textContent = t("addCat");
       const ar = document.createElement("input");
       ar.className = "field-input";
+      ar.style.marginBottom = "10px";
       ar.placeholder = t("catAr");
 
       const en = document.createElement("input");
       en.className = "field-input";
+      en.style.marginBottom = "10px";
       en.placeholder = t("catEn");
 
       saveBtn.onclick = () => {
@@ -1243,14 +1020,17 @@
       title.textContent = t("addItem");
       const ar = document.createElement("input");
       ar.className = "field-input";
+      ar.style.marginBottom = "10px";
       ar.placeholder = t("itemAr");
 
       const en = document.createElement("input");
       en.className = "field-input";
+      en.style.marginBottom = "10px";
       en.placeholder = t("itemEn");
 
       const pr = document.createElement("input");
       pr.className = "field-input";
+      pr.style.marginBottom = "10px";
       pr.type = "number";
       pr.step = "0.01";
       pr.placeholder = t("itemPrice");
@@ -1278,16 +1058,19 @@
 
       const ar = document.createElement("input");
       ar.className = "field-input";
+      ar.style.marginBottom = "10px";
       ar.value = target.ar || "";
       ar.placeholder = t("itemAr");
 
       const en = document.createElement("input");
       en.className = "field-input";
+      en.style.marginBottom = "10px";
       en.value = target.en || "";
       en.placeholder = t("itemEn");
 
       const pr = document.createElement("input");
       pr.className = "field-input";
+      pr.style.marginBottom = "10px";
       pr.type = "number";
       pr.step = "0.01";
       pr.value = String(target.price ?? 0);
@@ -1314,9 +1097,200 @@
     container.appendChild(overlay);
   }
 
-  // =====================================================================
-  // الواجهة الرئيسية للكاشير
-  // =====================================================================
+  // قسم اسم المستخدم وكلمة المرور والإيميل أسفل واجهة الكاشير
+  function renderBottomAuthSection(wrap) {
+    const sec = document.createElement("div");
+    sec.className = "bottom-auth-sec";
+
+    const card = document.createElement("div");
+    card.className = "bottom-auth-card";
+
+    const headRow = document.createElement("div");
+    headRow.style.cssText = "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;";
+
+    const titleBox = document.createElement("div");
+    const h = document.createElement("div");
+    h.style.cssText = "font-size:15px;font-weight:800;color:#0f172a;";
+    h.textContent = state.authScreen === "recovery" ? t("recoveryTitle") : t("authFooterTitle");
+
+    const s = document.createElement("div");
+    s.style.cssText = "font-size:12px;color:#475569;font-weight:600;";
+    s.textContent = t("authFooterSub");
+
+    titleBox.append(h, s);
+
+    const toggleModeBtn = document.createElement("button");
+    toggleModeBtn.className = "link-btn";
+    toggleModeBtn.textContent = state.authScreen === "recovery" ? t("backToLogin") : t("forgotBtn");
+    toggleModeBtn.onclick = () => {
+      state.authScreen = state.authScreen === "recovery" ? "login" : "recovery";
+      authFeedback = { type: "", text: "" };
+      persistState(false);
+      render();
+    };
+
+    headRow.append(titleBox, toggleModeBtn);
+    card.appendChild(headRow);
+
+    if (state.authScreen === "recovery") {
+      const grid = document.createElement("div");
+      grid.className = "auth-row-grid";
+
+      const emailWrap = document.createElement("div");
+      const emailLbl = document.createElement("label");
+      emailLbl.className = "field-label";
+      emailLbl.textContent = t("emailLabel");
+      const emailIn = document.createElement("input");
+      emailIn.className = "field-input";
+      emailIn.type = "email";
+      emailIn.placeholder = t("emailPlaceholder");
+      emailIn.value = state.auth.recoveryEmail || "";
+      emailWrap.append(emailLbl, emailIn);
+
+      const p1Wrap = document.createElement("div");
+      const p1Lbl = document.createElement("label");
+      p1Lbl.className = "field-label";
+      p1Lbl.textContent = t("newPassLabel");
+      const p1In = document.createElement("input");
+      p1In.className = "field-input";
+      p1In.type = "password";
+      p1Wrap.append(p1Lbl, p1In);
+
+      const p2Wrap = document.createElement("div");
+      const p2Lbl = document.createElement("label");
+      p2Lbl.className = "field-label";
+      p2Lbl.textContent = t("confirmPassLabel");
+      const p2In = document.createElement("input");
+      p2In.className = "field-input";
+      p2In.type = "password";
+      p2Wrap.append(p2Lbl, p2In);
+
+      const btnsWrap = document.createElement("div");
+      btnsWrap.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;";
+
+      const saveEmBtn = document.createElement("button");
+      saveEmBtn.className = "btn btn-blue";
+      saveEmBtn.textContent = t("saveEmailBtn");
+      saveEmBtn.onclick = () => {
+        const cleanEm = emailIn.value.trim();
+        if (!cleanEm || !cleanEm.includes("@")) {
+          authFeedback = { type: "err", text: t("emailRequiredErr") };
+          render();
+          return;
+        }
+        state.auth.recoveryEmail = cleanEm;
+        persistState(false);
+        authFeedback = { type: "ok", text: t("emailSavedOk") };
+        render();
+      };
+
+      const updPassBtn = document.createElement("button");
+      updPassBtn.className = "btn btn-amber";
+      updPassBtn.textContent = t("resetPassBtn");
+      updPassBtn.onclick = () => {
+        const cleanEm = emailIn.value.trim();
+        const pass1 = p1In.value;
+        const pass2 = p2In.value;
+        if (!cleanEm || !cleanEm.includes("@")) {
+          authFeedback = { type: "err", text: t("emailRequiredErr") };
+          render();
+          return;
+        }
+        if (state.auth.recoveryEmail && cleanEm.toLowerCase() !== state.auth.recoveryEmail.toLowerCase()) {
+          authFeedback = { type: "err", text: t("emailMismatchErr") };
+          render();
+          return;
+        }
+        if (!pass1 || pass1.length < 3) {
+          authFeedback = { type: "err", text: t("passShortErr") };
+          render();
+          return;
+        }
+        if (pass1 !== pass2) {
+          authFeedback = { type: "err", text: t("passMismatchErr") };
+          render();
+          return;
+        }
+        state.auth.recoveryEmail = cleanEm;
+        state.auth.password = pass1;
+        persistState(false);
+        authFeedback = { type: "ok", text: t("passUpdatedOk") };
+        render();
+      };
+
+      btnsWrap.append(saveEmBtn, updPassBtn);
+      grid.append(emailWrap, p1Wrap, p2Wrap, btnsWrap);
+      card.appendChild(grid);
+    } else {
+      const grid = document.createElement("div");
+      grid.className = "auth-row-grid";
+
+      const uWrap = document.createElement("div");
+      const uLbl = document.createElement("label");
+      uLbl.className = "field-label";
+      uLbl.textContent = t("userLabel");
+      const uIn = document.createElement("input");
+      uIn.className = "field-input";
+      uIn.type = "text";
+      uIn.placeholder = "Hossam";
+      uIn.autocomplete = "username";
+      uWrap.append(uLbl, uIn);
+
+      const pWrap = document.createElement("div");
+      const pLbl = document.createElement("label");
+      pLbl.className = "field-label";
+      pLbl.textContent = t("passLabel");
+      const pIn = document.createElement("input");
+      pIn.className = "field-input";
+      pIn.type = "password";
+      pIn.placeholder = "12345";
+      pIn.autocomplete = "current-password";
+      pWrap.append(pLbl, pIn);
+
+      const actWrap = document.createElement("div");
+      const subBtn = document.createElement("button");
+      subBtn.className = "btn btn-amber";
+      subBtn.style.cssText = "width:100%;padding:10px;";
+      subBtn.textContent = t("loginBtn");
+
+      const runAuth = () => {
+        const enteredUser = uIn.value.trim();
+        const enteredPass = pIn.value.trim();
+        if (
+          enteredUser.toLowerCase() === String(state.auth.username).trim().toLowerCase() &&
+          enteredPass === String(state.auth.password).trim()
+        ) {
+          state.authenticated = true;
+          authFeedback = { type: "ok", text: t("loginOk") };
+          persistState(false);
+          render();
+        } else {
+          state.authenticated = false;
+          authFeedback = { type: "err", text: t("loginErr") };
+          render();
+        }
+      };
+
+      subBtn.onclick = runAuth;
+      pIn.onkeydown = (e) => {
+        if (e.key === "Enter") runAuth();
+      };
+
+      actWrap.appendChild(subBtn);
+      grid.append(uWrap, pWrap, actWrap);
+      card.appendChild(grid);
+    }
+
+    if (authFeedback.text) {
+      const fb = document.createElement("div");
+      fb.className = authFeedback.type === "ok" ? "ok-text" : "err-text";
+      fb.textContent = authFeedback.text;
+      card.appendChild(fb);
+    }
+
+    sec.appendChild(card);
+    wrap.appendChild(sec);
+  }
 
   function render() {
     applyStyles();
@@ -1331,11 +1305,6 @@
     }
     root.innerHTML = "";
 
-    if (!state.authenticated) {
-      renderLoginScreen(root);
-      return;
-    }
-
     const wrap = document.createElement("div");
     wrap.className = "pos-wrap";
 
@@ -1349,6 +1318,10 @@
     cloudBadge.className = "pos-cloud";
     cloudBadge.textContent = cloudConnected ? t("cloudOnline") : t("cloudLocal");
 
+    const authPill = document.createElement("span");
+    authPill.className = "pos-auth-pill " + (state.authenticated ? "ok" : "locked");
+    authPill.textContent = state.authenticated ? t("unlockedBadge") : t("lockedBadge");
+
     const brandTitle = document.createElement("span");
     brandTitle.className = "pos-title";
     brandTitle.textContent = t("brand");
@@ -1357,21 +1330,23 @@
     branchSub.className = "pos-sub";
     branchSub.textContent = `${t("branch")} • ${state.selectedTable}`;
 
-    brandGroup.append(cloudBadge, brandTitle, branchSub);
+    brandGroup.append(cloudBadge, authPill, brandTitle, branchSub);
 
     const topActions = document.createElement("div");
     topActions.className = "pos-actions-top";
 
-    const lockBtn = document.createElement("button");
-    lockBtn.className = "btn btn-dark";
-    lockBtn.textContent = t("lockBtn");
-    lockBtn.onclick = () => {
-      state.authenticated = false;
-      state.authScreen = "login";
-      authFeedback = { type: "", text: "" };
-      persistState(false);
-      render();
-    };
+    if (state.authenticated) {
+      const lockBtn = document.createElement("button");
+      lockBtn.className = "btn btn-dark";
+      lockBtn.textContent = t("lockBtn");
+      lockBtn.onclick = () => {
+        state.authenticated = false;
+        authFeedback = { type: "", text: "" };
+        persistState(false);
+        render();
+      };
+      topActions.appendChild(lockBtn);
+    }
 
     const langBtn = document.createElement("button");
     langBtn.className = "btn btn-blue";
@@ -1382,7 +1357,7 @@
       render();
     };
 
-    topActions.append(lockBtn, langBtn);
+    topActions.appendChild(langBtn);
     header.append(brandGroup, topActions);
     wrap.appendChild(header);
 
@@ -1619,6 +1594,9 @@
     grid.appendChild(rightPanel);
     main.appendChild(grid);
     wrap.appendChild(main);
+
+    // بطاقة اسم المستخدم وكلمة المرور والإيميل في أسفل واجهة الكاشير
+    renderBottomAuthSection(wrap);
 
     const minimizedMods = MODULES.filter((m) => state.windows[m.id]?.open && state.windows[m.id]?.minimized);
     if (minimizedMods.length) {
